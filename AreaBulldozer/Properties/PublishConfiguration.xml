@@ -168,7 +168,7 @@ When reporting a problem, please include:
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-area-bulldozer-area-deletion-tool-with-object-filters.1937211/" />
 
 	<!-- Mod version -->
-	<ModVersion Value="2.4.2" />
+	<ModVersion Value="2.4.3" />
 
 	<!--
 	Recommended game version.
@@ -198,11 +198,9 @@ When reporting a problem, please include:
 
 	<ChangeLog>Latest changes
 
-- added vegetation thinning: remove only a set share (10–100 %) of the selected vegetation, spread randomly.
-- added asset list protect mode: switch between "Delete only these" and "Protect these".
-- fixed english fallback texts
-- new tooltips for options settings
-- internal code cleanup</ChangeLog>
+
+- fixed: "protect asset vegetation" had no effect when turned off. 
+plants of buildings and other assets can now be deleted with the vegetation filter without also enabling building sub-objects.</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AreaBulldozer" />

@@ -100,11 +100,18 @@ namespace AreaBulldozer.Tools
                 ResolveOwnerScope(candidate.Entity);
 
             if (candidate.IsVegetation &&
-                filters.ProtectAssetVegetation &&
-                (scope != OwnerScope.None ||
-                 m_SpatialAssetVegetation.ContainsKey(candidate.Entity)))
+                (scope != OwnerScope.None || m_SpatialAssetVegetation.ContainsKey(candidate.Entity)))
             {
-                return true;
+                if (filters.ProtectAssetVegetation)
+                {
+                    return true;
+                }
+
+                // Plants of buildings and other assets follow only the asset vegetation switch; network plants keep their own switch.
+                if (scope != OwnerScope.Network)
+                {
+                    return false;
+                }
             }
 
             return scope switch
