@@ -46,6 +46,8 @@ The freeform area allows you to create custom deletion zones of almost any shape
 - Ingame UI options panel
 - Asset list protect mode: switch between "Delete only these" and "Protect these". In protect mode, listed assets are never deleted while all other objects follow the active filters.
 - Vegetation thinning: remove only a set share (10–100 %) of the selected vegetation, spread randomly. Each new click or brush stroke thins the remaining plants again.
+- Release-to-delete brush: Drag to highlight the objects you want to remove, then release the mouse button to delete them as a batch. 
+  This applies to everything the brush selects, including roads, trees, buildings, and props.
 
 
 **Object filters**
@@ -168,7 +170,7 @@ When reporting a problem, please include:
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-area-bulldozer-area-deletion-tool-with-object-filters.1937211/" />
 
 	<!-- Mod version -->
-	<ModVersion Value="2.4.3" />
+	<ModVersion Value="2.4.4" />
 
 	<!--
 	Recommended game version.
@@ -198,9 +200,8 @@ When reporting a problem, please include:
 
 	<ChangeLog>Latest changes
 
-
-- fixed: "protect asset vegetation" had no effect when turned off. 
-plants of buildings and other assets can now be deleted with the vegetation filter without also enabling building sub-objects.</ChangeLog>
+- fixed a crash or freeze that could occur when deleting multiple road segments
+thanks to bikester1 for reporting the issue and contributing the original fix.</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AreaBulldozer" />
