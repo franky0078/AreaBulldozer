@@ -1,5 +1,6 @@
 using Game.Common;
 using Game.Tools;
+using Unity.Collections;
 using Unity.Entities;
 
 namespace AreaBulldozer.Tools
@@ -58,13 +59,38 @@ namespace AreaBulldozer.Tools
 
             if (highlightedCount > 0)
             {
-                EntityManager.AddComponent<
-                    BatchesUpdated>(
-                    m_PreExistingHighlightedQuery);
+                // Apply these structural changes at the tool output barrier,
+                // not in the middle of the tool update. Adding/removing a
+                // component moves the affected entities to another chunk and
+                // must not race with a game job that still reads the old one.
+                if (m_ToolOutputBarrier != null)
+                {
+                    using NativeArray<Entity> highlightedEntities =
+                        m_PreExistingHighlightedQuery.ToEntityArray(
+                            Allocator.Temp);
 
-                EntityManager.RemoveComponent<
-                    Highlighted>(
-                    m_PreExistingHighlightedQuery);
+                    EntityCommandBuffer commandBuffer =
+                        m_ToolOutputBarrier.CreateCommandBuffer();
+
+                    for (int index = 0;
+                         index < highlightedEntities.Length;
+                         index++)
+                    {
+                        Entity entity = highlightedEntities[index];
+                        commandBuffer.AddComponent<BatchesUpdated>(entity);
+                        commandBuffer.RemoveComponent<Highlighted>(entity);
+                    }
+                }
+                else
+                {
+                    EntityManager.AddComponent<
+                        BatchesUpdated>(
+                        m_PreExistingHighlightedQuery);
+
+                    EntityManager.RemoveComponent<
+                        Highlighted>(
+                        m_PreExistingHighlightedQuery);
+                }
             }
 
             m_ToolClearSystem?.Update();

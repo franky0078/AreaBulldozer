@@ -13,6 +13,9 @@ using Unity.Mathematics;
 
 namespace AreaBulldozer.Tools
 {
+    // Identifies only the deletion definitions emitted by this mod.
+    internal struct AreaBulldozerRoadDeletion : IComponentData { }
+
     public partial class AreaBulldozerToolSystem : ToolBaseSystem
     {
         private const float kPreviewMoveThreshold = 1.5f;
@@ -24,6 +27,10 @@ namespace AreaBulldozer.Tools
 
         private OverlayRenderSystem m_OverlayRenderSystem;
         private ToolOutputBarrier m_ToolOutputBarrier;
+
+        private readonly HashSet<Entity> m_PendingRoadDefinitionOriginals = new();
+        private float m_RoadCleanupStartTime;
+        private float m_NextRoadApplyAllowedTime;
 
         private EntityQuery m_MissingAssetObjectQuery;
         private EntityQuery m_PlantQuery;
@@ -606,6 +613,11 @@ namespace AreaBulldozer.Tools
             GameMode mode)
         {
             base.OnGameLoadingComplete(purpose, mode);
+            ClearQueuedBrushDeletion();
+            m_PendingRoadDefinitionOriginals.Clear();
+            m_PendingDeletion?.Clear();
+            m_NextRoadApplyAllowedTime = 0f;
+            applyMode = ApplyMode.None;
             // Drop the previous city's index and free its memory.
             ReleaseSpatialIndexMemory();
             ClearPrefabTraitsCache();
@@ -706,8 +718,11 @@ namespace AreaBulldozer.Tools
 
             FlushContinuousDeleteLog();
             m_ContinuousDeleteActive = false;
+            ClearQueuedBrushDeletion();
 
             ClearSelectionPreview();
+
+            applyMode = ApplyMode.None;
 
             CurrentPosition = float3.zero;
             HasValidPosition = false;
@@ -783,6 +798,7 @@ namespace AreaBulldozer.Tools
 
         public void NotifySelectionShapeChanged()
         {
+            ClearQueuedBrushDeletion();
             ResetContinuousDeleteState();
             ResetPolylineSelection();
             CancelLargeSelectionConfirmation();
@@ -792,6 +808,7 @@ namespace AreaBulldozer.Tools
 
         public void InvalidateSelectionGeometry()
         {
+            ClearQueuedBrushDeletion();
             CancelLargeSelectionConfirmation();
             m_LastPreviewRadius = -1f;
             m_LastPreviewLineWidth = -1;
@@ -897,6 +914,81 @@ namespace AreaBulldozer.Tools
             CancelLargeSelectionConfirmation();
         }
 
+        private bool CanApplyNetworkDeletion =>
+            m_PendingRoadDefinitionOriginals.Count == 0 &&
+            UnityEngine.Time.unscaledTime >= m_NextRoadApplyAllowedTime;
+
+        private void CheckRoadDefinitionCleanup()
+        {
+            if (m_PendingRoadDefinitionOriginals.Count == 0)
+            {
+                return;
+            }
+
+            bool originalsAlive = false;
+            foreach (Entity original in m_PendingRoadDefinitionOriginals)
+            {
+                if (EntityManager.Exists(original))
+                {
+                    originalsAlive = true;
+                    break;
+                }
+            }
+
+            bool timedOut = UnityEngine.Time.unscaledTime - m_RoadCleanupStartTime >= 5f;
+            if (originalsAlive && !timedOut)
+            {
+                return;
+            }
+
+            bool temporaryEdgesRemain = false;
+            using (EntityQuery tempQuery = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Temp>()))
+            using (NativeArray<Temp> temps = tempQuery.ToComponentDataArray<Temp>(Allocator.Temp))
+            {
+                foreach (Temp temp in temps)
+                {
+                    if (m_PendingRoadDefinitionOriginals.Contains(temp.m_Original))
+                    {
+                        temporaryEdgesRemain = true;
+                        break;
+                    }
+                }
+            }
+
+            if (temporaryEdgesRemain && !timedOut)
+            {
+                return;
+            }
+
+            using (EntityQuery definitionQuery = EntityManager.CreateEntityQuery(
+                       ComponentType.ReadOnly<AreaBulldozerRoadDeletion>(),
+                       ComponentType.ReadOnly<CreationDefinition>()))
+            using (NativeArray<Entity> definitions = definitionQuery.ToEntityArray(Allocator.Temp))
+            {
+                if (definitions.Length != 0)
+                {
+                    EntityCommandBuffer cleanupBuffer = m_ToolOutputBarrier.CreateCommandBuffer();
+                    foreach (Entity definition in definitions)
+                    {
+                        cleanupBuffer.DestroyEntity(definition);
+                    }
+                }
+            }
+
+            if (originalsAlive || temporaryEdgesRemain)
+            {
+                SafeLogWarn("Area Bulldozer: network deletion did not finish in time; cancelling remaining definitions.");
+                foreach (Entity original in m_PendingRoadDefinitionOriginals)
+                {
+                    m_PendingDeletion?.Remove(original);
+                }
+            }
+
+            m_PendingRoadDefinitionOriginals.Clear();
+            applyMode = ApplyMode.None;
+            m_NextRoadApplyAllowedTime = UnityEngine.Time.unscaledTime + 0.75f;
+        }
+
         protected override JobHandle OnUpdate(
             JobHandle inputDeps)
         {
@@ -919,9 +1011,11 @@ namespace AreaBulldozer.Tools
         {
             if (AssetPickerActive && m_DeletionUndoRequested) SetAssetPicker(false);
             UpdateSecondaryActionState();
+            CheckRoadDefinitionCleanup();
             AdvanceVegetationThinningSeedIfDue();
             if (AssetPickerActive)
             {
+                ClearQueuedBrushDeletion();
                 UpdateHeightView();
                 CleanupPendingDeletions();
                 UpdateMarkerVisibility();
@@ -929,6 +1023,7 @@ namespace AreaBulldozer.Tools
             }
             if (m_AssetDeleteWaitForRelease)
             {
+                ClearQueuedBrushDeletion();
                 if (!ApplyHeld) m_AssetDeleteWaitForRelease = false;
                 return inputDeps;
             }
@@ -937,7 +1032,8 @@ namespace AreaBulldozer.Tools
             UpdateHeightView();
             ObserveCarFilterPauseOverride();
             CleanupPendingDeletions();
-            bool undoClicked = ProcessDeletionUndo();
+            bool undoClicked = CanApplyNetworkDeletion && ProcessDeletionUndo();
+            if (undoClicked) ClearQueuedBrushDeletion();
             RefreshSpatialIndexIfNeeded();
             UpdateLargeSelectionConfirmationState();
             UpdateMarkerVisibility();
@@ -956,6 +1052,7 @@ namespace AreaBulldozer.Tools
                 {
                     HasValidPosition = false;
                     CurrentPosition = float3.zero;
+                    ClearQueuedBrushDeletion();
                     ClearSelectionPreview();
                     return inputDeps;
                 }
@@ -963,7 +1060,7 @@ namespace AreaBulldozer.Tools
 
             UpdateSelectionPreviewIfNeeded(rotating);
 
-            if (hasRaycast && !undoClicked)
+            if (hasRaycast && !undoClicked && !UpdateQueuedBrushDeletion())
             {
                 UpdateContinuousDeleteInput();
             }

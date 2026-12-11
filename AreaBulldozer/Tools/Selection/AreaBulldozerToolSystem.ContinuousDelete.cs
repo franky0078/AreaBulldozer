@@ -4,7 +4,7 @@ namespace AreaBulldozer.Tools
 {
     public partial class AreaBulldozerToolSystem
     {
-        // Update interval for continuous deletion (seconds)
+        // How often to sample a held brush.
         private const float kContinuousDeleteUpdateInterval = 0.05f;
 
         // Green visual feedback duration
@@ -47,6 +47,70 @@ namespace AreaBulldozer.Tools
             }
         }
 
+        private bool m_QueuedBrushReleased;
+        private bool m_QueuedBrushConfirmation;
+        private FilterSnapshot m_QueuedBrushFilters;
+
+        private void ClearQueuedBrushDeletion()
+        {
+            if (m_QueuedBrushDeletion.Count != 0) m_LastPreviewRadius = -1f;
+            m_QueuedBrushDeletion.Clear();
+            m_QueuedBrushUndoTargets.Clear();
+            m_QueuedBrushNetworkEdges.Clear();
+            m_QueuedBrushOwnedEdges.Clear();
+            m_QueuedBrushReleased = false;
+            m_QueuedBrushConfirmation = false;
+            m_QueuedBrushFilters = default;
+        }
+
+        // Returns true while a released batch owns the brush input. A second
+        // press confirms the frozen batch; it never includes new objects.
+        private bool UpdateQueuedBrushDeletion()
+        {
+            if (m_QueuedBrushDeletion.Count == 0)
+            {
+                return false;
+            }
+
+            if (m_IsPointerOverUI || Mod.Settings == null ||
+                FilterSnapshot.FromSettings(Mod.Settings) != m_QueuedBrushFilters ||
+                (m_QueuedBrushConfirmation && !m_LargeSelectionConfirmationPending))
+            {
+                ClearQueuedBrushDeletion();
+                return false;
+            }
+
+            if (!ApplyHeld || ApplyReleasedThisFrame)
+            {
+                m_QueuedBrushReleased = true;
+            }
+
+            if (!m_QueuedBrushReleased)
+            {
+                return false;
+            }
+
+            if ((m_QueuedBrushConfirmation && !ApplyPressedThisFrame) ||
+                (m_QueuedBrushNetworkEdges.Count != 0 && !CanApplyNetworkDeletion))
+            {
+                return true;
+            }
+
+            m_ContinuousDeleteActive = false;
+            DeleteSelectedObjects(applyQueuedBrush: true);
+            if (m_LargeSelectionConfirmationPending)
+            {
+                m_QueuedBrushConfirmation = true;
+            }
+            else
+            {
+                ClearQueuedBrushDeletion();
+                StartDeleteVisualFeedback();
+            }
+
+            return true;
+        }
+
         private void UpdateContinuousDeleteInput()
         {
             if (UseFreeAreaPolygon)
@@ -79,10 +143,12 @@ namespace AreaBulldozer.Tools
                 return;
             }
 
-            if (pressed)
+            if (pressed && Mod.Settings != null)
             {
                 m_ContinuousStrokeRecordedDeletion = false;
-                DeleteSelectedObjects();
+                m_QueuedBrushFilters = FilterSnapshot.FromSettings(Mod.Settings);
+
+                DeleteSelectedObjects(queueOnly: true);
 
                 m_LastContinuousDeletePosition =
                     CurrentPosition;
@@ -135,7 +201,9 @@ namespace AreaBulldozer.Tools
                 return;
             }
 
-            DeleteSelectedObjects(continueUndoStroke: true);
+            DeleteSelectedObjects(
+                continueUndoStroke: true,
+                queueOnly: true);
 
             m_LastContinuousDeletePosition =
                 CurrentPosition;

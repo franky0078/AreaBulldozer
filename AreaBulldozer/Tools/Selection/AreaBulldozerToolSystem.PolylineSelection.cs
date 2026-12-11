@@ -501,6 +501,11 @@ namespace AreaBulldozer.Tools
 
         private void ExecutePolylineDeletion()
         {
+            if (!CanApplyNetworkDeletion)
+            {
+                return;
+            }
+
             if (m_PolylinePoints.Count < 2)
             {
                 return;

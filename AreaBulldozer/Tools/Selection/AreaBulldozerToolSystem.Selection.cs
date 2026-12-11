@@ -1,7 +1,10 @@
 using AreaBulldozer.Diagnostics;
+using Colossal.Mathematics;
 using Game.Common;
 using Game.Net;
 using Game.Objects;
+using Game.Prefabs;
+using Game.Tools;
 using System.Collections.Generic;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -13,14 +16,110 @@ namespace AreaBulldozer.Tools
 
         private readonly HashSet<Entity> m_DeleteSegmentEntities = new();
 
-        private void DeleteSelectedObjects(bool continueUndoStroke = false)
+        private readonly HashSet<Entity> m_QueuedBrushDeletion = new();
+        private readonly Dictionary<Entity, SpatialCandidate> m_QueuedBrushUndoTargets = new();
+        private readonly HashSet<Entity> m_QueuedBrushNetworkEdges = new();
+        private readonly HashSet<Entity> m_QueuedBrushOwnedEdges = new();
+
+        private void QueueRoadDeletionDefinition(
+            EntityCommandBuffer commandBuffer,
+            Entity edgeEntity)
+        {
+            // ApplyNetSystem (and the other apply systems) are driven by the
+            // active tool's apply mode. Without this the definition/temp is
+            // generated but never applied, so the original road stays alive.
+            applyMode = ApplyMode.Apply;
+            Edge edge =
+                EntityManager.GetComponentData<Edge>(edgeEntity);
+
+            CreationDefinition definition =
+                default;
+
+            definition.m_Original = edgeEntity;
+
+            definition.m_Flags |= CreationFlags.Delete;
+
+            Entity definitionEntity =
+                commandBuffer.CreateEntity();
+
+            commandBuffer.AddComponent(definitionEntity, definition);
+            commandBuffer.AddComponent<Updated>(definitionEntity);
+
+            m_PendingRoadDefinitionOriginals.Add(edgeEntity);
+            m_RoadCleanupStartTime = UnityEngine.Time.unscaledTime;
+            m_NextRoadApplyAllowedTime = float.MaxValue;
+
+            Curve curve =
+                EntityManager.GetComponentData<Curve>(edgeEntity);
+
+            NetCourse course =
+                default;
+
+            course.m_Curve = curve.m_Bezier;
+            course.m_Length = MathUtils.Length(course.m_Curve);
+            course.m_FixedIndex =
+                EntityManager.HasComponent<Fixed>(edgeEntity)
+                    ? EntityManager.GetComponentData<Fixed>(edgeEntity).m_Index
+                    : -1;
+
+            course.m_StartPosition.m_Entity = edge.m_Start;
+            course.m_StartPosition.m_Position = course.m_Curve.a;
+            course.m_StartPosition.m_Rotation =
+                NetUtils.GetNodeRotation(
+                    MathUtils.StartTangent(course.m_Curve));
+            course.m_StartPosition.m_CourseDelta = 0f;
+
+            course.m_EndPosition.m_Entity = edge.m_End;
+            course.m_EndPosition.m_Position = course.m_Curve.d;
+            course.m_EndPosition.m_Rotation =
+                NetUtils.GetNodeRotation(
+                    MathUtils.EndTangent(course.m_Curve));
+            course.m_EndPosition.m_CourseDelta = 1f;
+
+            commandBuffer.AddComponent(definitionEntity, course);
+            commandBuffer.AddComponent<AreaBulldozerRoadDeletion>(definitionEntity);
+        }
+
+        private void QueueBrushSelection(
+            HashSet<Entity> entitiesToDelete,
+            HashSet<Entity> networkEdgesToDelete,
+            HashSet<Entity> edgesKeepingOwnedNodes,
+            Dictionary<Entity, SpatialCandidate> undoTargets)
+        {
+            foreach (Entity entity in entitiesToDelete)
+            {
+                if (entity == Entity.Null ||
+                    !EntityManager.Exists(entity) ||
+                    m_QueuedBrushDeletion.Contains(entity))
+                {
+                    continue;
+                }
+
+                m_QueuedBrushDeletion.Add(entity);
+
+                if (networkEdgesToDelete.Contains(entity))
+                {
+                    m_QueuedBrushNetworkEdges.Add(entity);
+                    if (edgesKeepingOwnedNodes.Contains(entity)) m_QueuedBrushOwnedEdges.Add(entity);
+                }
+
+                if (undoTargets.TryGetValue(
+                        entity,
+                        out SpatialCandidate candidate))
+                {
+                    m_QueuedBrushUndoTargets[entity] = candidate;
+                }
+            }
+        }
+
+        private void DeleteSelectedObjects(bool continueUndoStroke = false, bool queueOnly = false, bool applyQueuedBrush = false)
         {
             long deleteStart = PerfTrace.Begin();
-            DeleteSelectedObjectsCore(continueUndoStroke);
+            DeleteSelectedObjectsCore(continueUndoStroke, queueOnly, applyQueuedBrush);
             PerfTrace.End(PerfTrace.DeleteSelection, deleteStart);
         }
 
-        private void DeleteSelectedObjectsCore(bool continueUndoStroke)
+        private void DeleteSelectedObjectsCore(bool continueUndoStroke, bool queueOnly, bool applyQueuedBrush)
         {
             if (!HasValidPosition)
             {
@@ -57,6 +156,11 @@ namespace AreaBulldozer.Tools
                 return;
             }
 
+            // The deletion code below reads components, buffers and chunks
+            // directly. Finish every tracked game job first so those reads
+            // cannot race with a job that is still writing the network.
+            EntityManager.CompleteAllTrackedJobs();
+
             HashSet<Entity> entitiesToDelete =
                 new();
 
@@ -64,11 +168,9 @@ namespace AreaBulldozer.Tools
                 new();
 
             HashSet<Entity> selectedAssetLanes = new();
+            HashSet<Entity> edgesKeepingOwnedNodes = new();
             Dictionary<Entity, SpatialCandidate> undoTargets = new();
             HashSet<Entity> selectedNetworks = new();
-            // Endpoint nodes of these edges may belong to a building and must stay.
-            HashSet<Entity> edgesKeepingOwnedNodes = new();
-
             int vegetationCount = 0;
             int missingAssetCount = 0;
             int buildingCount = 0;
@@ -112,369 +214,371 @@ namespace AreaBulldozer.Tools
                     CurrentPosition.z);
 
             List<SpatialCandidate> candidates =
-                GetSpatialCandidates(
+                applyQueuedBrush ? null : GetSpatialCandidates(
                     selectionCenter,
                     CurrentSpatialQueryRadius);
 
-            HashSet<Entity> selectedBuildings =
-                new();
-            HashSet<Entity> selectedCars =
-                new();
-
-            m_DeleteSegmentEntities.Clear();
-
-            if (filters.DeleteBuildings)
+            if (!applyQueuedBrush)
             {
+                HashSet<Entity> selectedBuildings =
+                    new();
+                HashSet<Entity> selectedCars =
+                    new();
+
+                m_DeleteSegmentEntities.Clear();
+
+                if (filters.DeleteBuildings)
+                {
+                    foreach (
+                        SpatialCandidate candidate
+                        in candidates)
+                    {
+                        if (!candidate.IsBuilding ||
+                            !IsCandidateInsideSelection(
+                                candidate,
+                                selectionCenter,
+                                radius) ||
+                            !IsEntityUsable(candidate.Entity) ||
+                            !MatchesBuildingConditionFilter(candidate.Entity, filters.BuildingConditionFilter) ||
+                            m_PendingDeletion.Contains(
+                                candidate.Entity))
+                        {
+                            continue;
+                        }
+
+                        selectedBuildings.Add(
+                            candidate.Entity);
+                    }
+                }
+
                 foreach (
                     SpatialCandidate candidate
                     in candidates)
                 {
-                    if (!candidate.IsBuilding ||
-                        !IsCandidateInsideSelection(
-                            candidate,
-                            selectionCenter,
-                            radius) ||
-                        !IsEntityUsable(candidate.Entity) ||
-                        !MatchesBuildingConditionFilter(candidate.Entity, filters.BuildingConditionFilter) ||
-                        m_PendingDeletion.Contains(
-                            candidate.Entity))
+                    if (candidate.IsMissingAsset)
                     {
-                        continue;
+                        if (!filters.DeleteMissingAssets || !IsMissingAssetObject(candidate.Entity))
+                        {
+                            continue;
+                        }
                     }
-
-                    selectedBuildings.Add(
-                        candidate.Entity);
-                }
-            }
-
-            foreach (
-                SpatialCandidate candidate
-                in candidates)
-            {
-                if (candidate.IsMissingAsset)
-                {
-                    if (!filters.DeleteMissingAssets || !IsMissingAssetObject(candidate.Entity))
+                    else if (candidate.IsBuilding)
                     {
-                        continue;
+                        if (!filters.DeleteBuildings ||
+                            !MatchesBuildingConditionFilter(candidate.Entity, filters.BuildingConditionFilter))
+                        {
+                            continue;
+                        }
                     }
-                }
-                else if (candidate.IsBuilding)
-                {
-                    if (!filters.DeleteBuildings ||
-                        !MatchesBuildingConditionFilter(candidate.Entity, filters.BuildingConditionFilter))
+                    else if (candidate.IsCar)
                     {
-                        continue;
+                        if (!filters.DeleteCars)
+                        {
+                            continue;
+                        }
                     }
-                }
-                else if (candidate.IsCar)
-                {
-                    if (!filters.DeleteCars)
+                    else if (candidate.IsRoad)
                     {
-                        continue;
+                        if (!filters.DeleteRoads)
+                        {
+                            continue;
+                        }
                     }
-                }
-                else if (candidate.IsRoad)
-                {
-                    if (!filters.DeleteRoads)
+                    else if (candidate.IsPedestrianPath)
                     {
-                        continue;
+                        if (!filters.DeletePaths)
+                        {
+                            continue;
+                        }
                     }
-                }
-                else if (candidate.IsPedestrianPath)
-                {
-                    if (!filters.DeletePaths)
+                    else if (candidate.IsRailway)
                     {
-                        continue;
+                        if (!filters.DeleteRailways)
+                        {
+                            continue;
+                        }
                     }
-                }
-                else if (candidate.IsRailway)
-                {
-                    if (!filters.DeleteRailways)
+                    else if (candidate.IsUtility)
                     {
-                        continue;
+                        if (!filters.DeleteUtilities)
+                        {
+                            continue;
+                        }
                     }
-                }
-                else if (candidate.IsUtility)
-                {
-                    if (!filters.DeleteUtilities)
+                    else if (candidate.IsSurfaceArea)
                     {
-                        continue;
-                    }
-                }
-                else if (candidate.IsSurfaceArea)
-                {
-                    if (!filters.DeleteSurfaces)
-                    {
-                        continue;
-                    }
-                }
-                else if (candidate.IsStaticObject)
-                {
-                    if (!IsStaticCategoryEnabled(
-                            candidate.StaticCategory,
-                            in filters))
-                    {
-                        continue;
-                    }
-                }
-                else if (candidate.IsSpawnLocation)
-                {
-                    if (!filters.DeleteStaticObjects ||
-                        !filters.DeleteSpawnLocations)
-                    {
-                        continue;
-                    }
-                }
-                else if (candidate.IsAssetLane)
-                {
-                    if (!filters.DeleteStaticObjects ||
-                        !filters.DeleteMarkerNetworks)
-                    {
-                        continue;
-                    }
-                }
-                else if (candidate.IsSubElement)
-                {
-                    if (!filters.DeleteSubElements)
-                    {
-                        continue;
-                    }
-                }
-                else if (!filters.DeleteTrees)
-                {
-                    continue;
-                }
-
-                if (candidate.IsSegment &&
-                    m_DeleteSegmentEntities.Contains(candidate.Entity))
-                {
-                    continue;
-                }
-
-                if (!IsCandidateInsideSelection(
-                        candidate,
-                        selectionCenter,
-                        radius))
-                {
-                    continue;
-                }
-
-                if (candidate.IsSegment)
-                {
-                    m_DeleteSegmentEntities.Add(candidate.Entity);
-                }
-
-                Entity entity =
-                    candidate.Entity;
-
-                if (!IsSelectionCandidateUsable(in candidate, in filters))
-                {
-                    continue;
-                }
-
-                if (m_PendingDeletion.Contains(
-                        entity))
-                {
-                    continue;
-                }
-
-                if (IsMarkerCandidate(in candidate) && !MatchesCurrentMarkerType(in candidate))
-                {
-                    continue;
-                }
-
-                if (candidate.IsVegetation &&
-                    !MatchesTreeAgeFilter(entity, filters.TreeAgeFilter))
-                {
-                    continue;
-                }
-
-                if (!candidate.IsBuilding &&
-                    !candidate.IsRoad &&
-                    !candidate.IsPedestrianPath &&
-                    !candidate.IsRailway &&
-                    !candidate.IsUtility &&
-                    TryGetOwningRootBuilding(
-                        entity,
-                        out Entity owningBuilding) &&
-                    selectedBuildings.Contains(
-                        owningBuilding))
-                {
-                    continue;
-                }
-
-                if (candidate.IsSubElement && !CanSelectSubElement(entity, selectedBuildings))
-                {
-                    continue;
-                }
-
-                if (!candidate.IsBuilding &&
-                    !candidate.IsRoad &&
-                    !candidate.IsPedestrianPath &&
-                    !candidate.IsRailway &&
-                    !candidate.IsUtility &&
-                    IsCandidateOwnedObjectProtected(
-                        in candidate,
-                        in filters))
-                {
-                    if (candidate.IsSurfaceArea)
-                    {
-                        protectedSurfaceCount++;
+                        if (!filters.DeleteSurfaces)
+                        {
+                            continue;
+                        }
                     }
                     else if (candidate.IsStaticObject)
                     {
-                        protectedStaticObjectCount++;
+                        if (!IsStaticCategoryEnabled(
+                                candidate.StaticCategory,
+                                in filters))
+                        {
+                            continue;
+                        }
                     }
                     else if (candidate.IsSpawnLocation)
                     {
-                        protectedSpawnLocationCount++;
+                        if (!filters.DeleteStaticObjects ||
+                            !filters.DeleteSpawnLocations)
+                        {
+                            continue;
+                        }
                     }
                     else if (candidate.IsAssetLane)
                     {
-                        protectedMarkerNetworkCount++;
+                        if (!filters.DeleteStaticObjects ||
+                            !filters.DeleteMarkerNetworks)
+                        {
+                            continue;
+                        }
                     }
-                    else
+                    else if (candidate.IsSubElement)
                     {
-                        protectedVegetationCount++;
+                        if (!filters.DeleteSubElements)
+                        {
+                            continue;
+                        }
                     }
-
-                    continue;
-                }
-
-                if (candidate.IsCar)
-                {
-                    entity = GetSelectedCarRoot(entity);
-                    if (m_PendingDeletion.Contains(entity))
+                    else if (!filters.DeleteTrees)
                     {
                         continue;
                     }
-                }
 
-                if (!entitiesToDelete.Add(entity))
-                {
-                    continue;
-                }
-
-                undoTargets.Add(entity, candidate);
-
-                if (candidate.IsMissingAsset)
-                {
-                    missingAssetCount++;
-                }
-                else if (candidate.IsBuilding)
-                {
-                    buildingCount++;
-                }
-                else if (candidate.IsCar)
-                {
-                    selectedCars.Add(entity);
-                    carCount++;
-                }
-                else if (candidate.IsRoad)
-                {
-                    roadCount++;
-                    networkEdgesToDelete.Add(entity);
-                    selectedNetworks.Add(entity);
-                }
-                else if (candidate.IsPedestrianPath)
-                {
-                    pathCount++;
-                    networkEdgesToDelete.Add(entity);
-                    selectedNetworks.Add(entity);
-                }
-                else if (candidate.IsRailway)
-                {
-                    railwayCount++;
-                    networkEdgesToDelete.Add(entity);
-                    selectedNetworks.Add(entity);
-                }
-                else if (candidate.IsUtility)
-                {
-                    utilityCount++;
-                    networkEdgesToDelete.Add(entity);
-                    edgesKeepingOwnedNodes.Add(entity);
-                }
-                else if (candidate.IsSurfaceArea)
-                {
-                    surfaceCount++;
-                }
-                else if (candidate.IsStaticObject)
-                {
-                    staticObjectCount++;
-                    IncrementStaticCategoryCount(
-                        candidate.StaticCategory,
-                        ref generalPropCount,
-                        ref streetLightCount,
-                        ref quantityObjectCount,
-                        ref brandingObjectCount,
-                        ref activityLocationCount);
-                }
-                else if (candidate.IsSpawnLocation)
-                {
-                    spawnLocationCount++;
-                }
-                else if (candidate.IsAssetLane)
-                {
-                    markerNetworkCount++;
-
-                    if (EntityManager.HasComponent<Edge>(entity))
+                    if (candidate.IsSegment &&
+                        m_DeleteSegmentEntities.Contains(candidate.Entity))
                     {
+                        continue;
+                    }
+
+                    if (!IsCandidateInsideSelection(
+                            candidate,
+                            selectionCenter,
+                            radius))
+                    {
+                        continue;
+                    }
+
+                    if (candidate.IsSegment)
+                    {
+                        m_DeleteSegmentEntities.Add(candidate.Entity);
+                    }
+
+                    Entity entity =
+                        candidate.Entity;
+
+                    if (!IsSelectionCandidateUsable(in candidate, in filters))
+                    {
+                        continue;
+                    }
+
+                    if (m_PendingDeletion.Contains(
+                            entity))
+                    {
+                        continue;
+                    }
+
+                    if (IsMarkerCandidate(in candidate) && !MatchesCurrentMarkerType(in candidate))
+                    {
+                        continue;
+                    }
+
+                    if (candidate.IsVegetation &&
+                        !MatchesTreeAgeFilter(entity, filters.TreeAgeFilter))
+                    {
+                        continue;
+                    }
+
+                    if (!candidate.IsBuilding &&
+                        !candidate.IsRoad &&
+                        !candidate.IsPedestrianPath &&
+                        !candidate.IsRailway &&
+                        !candidate.IsUtility &&
+                        TryGetOwningRootBuilding(
+                            entity,
+                            out Entity owningBuilding) &&
+                        selectedBuildings.Contains(
+                            owningBuilding))
+                    {
+                        continue;
+                    }
+
+                    if (candidate.IsSubElement && !CanSelectSubElement(entity, selectedBuildings))
+                    {
+                        continue;
+                    }
+
+                    if (!candidate.IsBuilding &&
+                        !candidate.IsRoad &&
+                        !candidate.IsPedestrianPath &&
+                        !candidate.IsRailway &&
+                        !candidate.IsUtility &&
+                        IsCandidateOwnedObjectProtected(
+                            in candidate,
+                            in filters))
+                    {
+                        if (candidate.IsSurfaceArea)
+                        {
+                            protectedSurfaceCount++;
+                        }
+                        else if (candidate.IsStaticObject)
+                        {
+                            protectedStaticObjectCount++;
+                        }
+                        else if (candidate.IsSpawnLocation)
+                        {
+                            protectedSpawnLocationCount++;
+                        }
+                        else if (candidate.IsAssetLane)
+                        {
+                            protectedMarkerNetworkCount++;
+                        }
+                        else
+                        {
+                            protectedVegetationCount++;
+                        }
+
+                        continue;
+                    }
+
+                    if (candidate.IsCar)
+                    {
+                        entity = GetSelectedCarRoot(entity);
+                        if (m_PendingDeletion.Contains(entity))
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (!entitiesToDelete.Add(entity))
+                    {
+                        continue;
+                    }
+
+                    undoTargets.Add(entity, candidate);
+
+                    if (candidate.IsMissingAsset)
+                    {
+                        missingAssetCount++;
+                    }
+                    else if (candidate.IsBuilding)
+                    {
+                        buildingCount++;
+                    }
+                    else if (candidate.IsCar)
+                    {
+                        selectedCars.Add(entity);
+                        carCount++;
+                    }
+                    else if (candidate.IsRoad)
+                    {
+                        roadCount++;
+                        networkEdgesToDelete.Add(entity);
+                        selectedNetworks.Add(entity);
+                    }
+                    else if (candidate.IsPedestrianPath)
+                    {
+                        pathCount++;
+                        networkEdgesToDelete.Add(entity);
+                        selectedNetworks.Add(entity);
+                    }
+                    else if (candidate.IsRailway)
+                    {
+                        railwayCount++;
+                        networkEdgesToDelete.Add(entity);
+                        selectedNetworks.Add(entity);
+                    }
+                    else if (candidate.IsUtility)
+                    {
+                        utilityCount++;
                         networkEdgesToDelete.Add(entity);
                     }
-                    else
+                    else if (candidate.IsSurfaceArea)
                     {
-                        selectedAssetLanes.Add(entity);
+                        surfaceCount++;
                     }
-                }
-                else if (candidate.IsSubElement && !EntityManager.HasComponent<Plant>(entity))
-                {
-                    if (EntityManager.HasComponent<Edge>(entity))
-                    {
-                        networkEdgesToDelete.Add(entity);
-                        edgesKeepingOwnedNodes.Add(entity);
-                        markerNetworkCount++;
-                    }
-                    else if (EntityManager.HasComponent<Lane>(entity))
-                    {
-                        selectedAssetLanes.Add(entity);
-                        markerNetworkCount++;
-                    }
-                    else
+                    else if (candidate.IsStaticObject)
                     {
                         staticObjectCount++;
+                        IncrementStaticCategoryCount(
+                            candidate.StaticCategory,
+                            ref generalPropCount,
+                            ref streetLightCount,
+                            ref quantityObjectCount,
+                            ref brandingObjectCount,
+                            ref activityLocationCount);
+                    }
+                    else if (candidate.IsSpawnLocation)
+                    {
+                        spawnLocationCount++;
+                    }
+                    else if (candidate.IsAssetLane)
+                    {
+                        markerNetworkCount++;
+
+                        if (EntityManager.HasComponent<Edge>(entity))
+                        {
+                            networkEdgesToDelete.Add(entity);
+                        }
+                        else
+                        {
+                            selectedAssetLanes.Add(entity);
+                        }
+                    }
+                    else if (candidate.IsSubElement && !EntityManager.HasComponent<Plant>(entity))
+                    {
+                        if (EntityManager.HasComponent<Edge>(entity))
+                        {
+                            networkEdgesToDelete.Add(entity);
+                            edgesKeepingOwnedNodes.Add(entity);
+                            markerNetworkCount++;
+                        }
+                        else if (EntityManager.HasComponent<Lane>(entity))
+                        {
+                            selectedAssetLanes.Add(entity);
+                            markerNetworkCount++;
+                        }
+                        else
+                        {
+                            staticObjectCount++;
+                        }
+                    }
+                    else
+                    {
+                        vegetationCount++;
                     }
                 }
-                else
-                {
-                    vegetationCount++;
-                }
-            }
 
-            foreach (Entity lane in selectedAssetLanes)
-            {
-                if (TryGetOwnedAssetLaneEdge(lane, out Entity edge) && networkEdgesToDelete.Contains(edge))
+                foreach (Entity lane in selectedAssetLanes)
                 {
-                    // Deleting the edge already removes its owned lanes.
-                    entitiesToDelete.Remove(lane);
-                    markerNetworkCount--;
-                }
-            }
-
-            foreach (Entity car in selectedCars)
-            {
-                if (!EntityManager.HasBuffer<Game.Vehicles.LayoutElement>(car))
-                {
-                    continue;
-                }
-
-                DynamicBuffer<Game.Vehicles.LayoutElement> layout =
-                    EntityManager.GetBuffer<Game.Vehicles.LayoutElement>(car, true);
-                for (int i = 0; i < layout.Length; i++)
-                {
-                    Entity member = layout[i].m_Vehicle;
-                    if (IsEntityUsable(member) && !m_PendingDeletion.Contains(member))
+                    if (TryGetOwnedAssetLaneEdge(lane, out Entity edge) && networkEdgesToDelete.Contains(edge))
                     {
-                        entitiesToDelete.Add(member);
+                        // Deleting the edge already removes its owned lanes.
+                        entitiesToDelete.Remove(lane);
+                        markerNetworkCount--;
+                    }
+                }
+
+                foreach (Entity car in selectedCars)
+                {
+                    if (!EntityManager.HasBuffer<Game.Vehicles.LayoutElement>(car))
+                    {
+                        continue;
+                    }
+
+                    DynamicBuffer<Game.Vehicles.LayoutElement> layout =
+                        EntityManager.GetBuffer<Game.Vehicles.LayoutElement>(car, true);
+                    for (int i = 0; i < layout.Length; i++)
+                    {
+                        Entity member = layout[i].m_Vehicle;
+                        if (IsEntityUsable(member) && !m_PendingDeletion.Contains(member))
+                        {
+                            entitiesToDelete.Add(member);
+                        }
                     }
                 }
             }
@@ -486,9 +590,78 @@ namespace AreaBulldozer.Tools
                 protectedSpawnLocationCount +
                 protectedMarkerNetworkCount;
 
+            if (queueOnly)
+            {
+                QueueBrushSelection(entitiesToDelete, networkEdgesToDelete, edgesKeepingOwnedNodes, undoTargets);
+                return;
+            }
+
+            if (applyQueuedBrush)
+            {
+                foreach (Entity entity in m_QueuedBrushDeletion)
+                {
+                    if (!IsEntityUsable(entity) || m_PendingDeletion.Contains(entity))
+                    {
+                        continue;
+                    }
+
+                    if (!m_QueuedBrushNetworkEdges.Contains(entity) &&
+                        EntityManager.HasComponent<Lane>(entity) &&
+                        TryGetOwnedAssetLaneEdge(entity, out Entity edge) &&
+                        m_QueuedBrushNetworkEdges.Contains(edge))
+                    {
+                        continue;
+                    }
+
+                    entitiesToDelete.Add(entity);
+                    if (m_QueuedBrushNetworkEdges.Contains(entity))
+                    {
+                        networkEdgesToDelete.Add(entity);
+                        if (m_QueuedBrushOwnedEdges.Contains(entity)) edgesKeepingOwnedNodes.Add(entity);
+                    }
+
+                    if (!m_QueuedBrushUndoTargets.TryGetValue(entity, out SpatialCandidate candidate))
+                    {
+                        continue;
+                    }
+
+                    undoTargets.Add(entity, candidate);
+                    if (candidate.IsMissingAsset) missingAssetCount++;
+                    else if (candidate.IsBuilding) buildingCount++;
+                    else if (candidate.IsCar) carCount++;
+                    else if (candidate.IsRoad) { roadCount++; selectedNetworks.Add(entity); }
+                    else if (candidate.IsPedestrianPath) { pathCount++; selectedNetworks.Add(entity); }
+                    else if (candidate.IsRailway) { railwayCount++; selectedNetworks.Add(entity); }
+                    else if (candidate.IsUtility) utilityCount++;
+                    else if (candidate.IsSurfaceArea) surfaceCount++;
+                    else if (candidate.IsStaticObject)
+                    {
+                        staticObjectCount++;
+                        IncrementStaticCategoryCount(candidate.StaticCategory, ref generalPropCount,
+                            ref streetLightCount, ref quantityObjectCount, ref brandingObjectCount,
+                            ref activityLocationCount);
+                    }
+                    else if (candidate.IsSpawnLocation) spawnLocationCount++;
+                    else if (candidate.IsAssetLane) markerNetworkCount++;
+                    else if (candidate.IsSubElement && !EntityManager.HasComponent<Plant>(entity))
+                    {
+                        if (networkEdgesToDelete.Contains(entity) || EntityManager.HasComponent<Lane>(entity))
+                            markerNetworkCount++;
+                        else
+                            staticObjectCount++;
+                    }
+                    else vegetationCount++;
+                }
+            }
+
+            if (networkEdgesToDelete.Count != 0 && !CanApplyNetworkDeletion)
+            {
+                return;
+            }
+
             if (entitiesToDelete.Count == 0)
             {
-                if (!continueUndoStroke)
+                if (!continueUndoStroke && !applyQueuedBrush)
                 {
                     LogPedestrianAccessSelection(candidates, in filters, selectionCenter, radius);
                 }
@@ -580,11 +753,11 @@ namespace AreaBulldozer.Tools
                 m_PendingDeletion.Add(entity);
             }
 
-            RemoveHighlightsBeforeDeletion(
-                entitiesToDelete);
+            EntityCommandBuffer commandBuffer =
+                m_ToolOutputBarrier.CreateCommandBuffer();
 
-            ClearSelectionPreview(
-                resetPreviewState: false);
+            RemoveHighlightsBeforeDeletion(entitiesToDelete, commandBuffer);
+            ClearSelectionPreview(resetPreviewState: false, commandBuffer: commandBuffer);
 
             m_LastPreviewPosition =
                 CurrentPosition;
@@ -596,14 +769,7 @@ namespace AreaBulldozer.Tools
                 UnityEngine.Time.unscaledTime +
                 kPreviewUpdateInterval;
 
-            EntityCommandBuffer commandBuffer =
-                m_ToolOutputBarrier.CreateCommandBuffer();
-
-            HashSet<Entity> queuedDeletedEntities =
-                new();
-
-            HashSet<Entity> queuedUpdatedEntities =
-                new();
+            HashSet<Entity> queuedDeletedEntities = new();
 
             if (!continueUndoStroke || !m_ContinuousStrokeRecordedDeletion)
             {
@@ -614,14 +780,11 @@ namespace AreaBulldozer.Tools
 
             int queuedCount = 0;
 
-            HashSet<Entity> deletedRoadNodes =
-                new();
-
-            HashSet<Entity> updatedRoadNodes =
-                new();
-
-            HashSet<Entity> updatedConnectedRoadEdges =
-                new();
+            int queuedNetworkEdges = 0;
+            HashSet<Entity> queuedUpdatedEntities = new();
+            HashSet<Entity> deletedRoadNodes = new();
+            HashSet<Entity> updatedRoadNodes = new();
+            HashSet<Entity> updatedConnectedRoadEdges = new();
 
             foreach (
                 Entity entity
@@ -641,22 +804,32 @@ namespace AreaBulldozer.Tools
                     continue;
                 }
 
-                if (networkEdgesToDelete.Contains(
-                        entity))
+                bool isNetwork = networkEdgesToDelete.Contains(entity);
+                // Keep the existing owned-asset path: the game must not
+                // remove a connection node that belongs to a building.
+                if (isNetwork && edgesKeepingOwnedNodes.Contains(entity))
                 {
-                    QueueRoadDependencyUpdates(
-                        entity,
-                        networkEdgesToDelete,
-                        queuedDeletedEntities,
-                        queuedUpdatedEntities,
-                        deletedRoadNodes,
-                        updatedRoadNodes,
-                        updatedConnectedRoadEdges,
-                        commandBuffer,
-                        keepOwnedNodes: edgesKeepingOwnedNodes.Contains(entity));
+                    QueueRoadDependencyUpdates(entity, networkEdgesToDelete,
+                        queuedDeletedEntities, queuedUpdatedEntities,
+                        deletedRoadNodes, updatedRoadNodes, updatedConnectedRoadEdges,
+                        commandBuffer, keepOwnedNodes: true);
+                    isNetwork = false;
+                }
+                if (isNetwork)
+                {
+                    if (!EntityManager.HasComponent<Edge>(entity) ||
+                        !EntityManager.HasComponent<Curve>(entity))
+                    {
+                        m_PendingDeletion.Remove(entity);
+                        SafeLogWarn($"Area Bulldozer: skipped network entity {entity.Index} without Edge/Curve.");
+                        continue;
+                    }
+
+                    QueueRoadDeletionDefinition(commandBuffer, entity);
+                    queuedNetworkEdges++;
                 }
 
-                if (QueueDeletedComponent(entity, queuedDeletedEntities, commandBuffer))
+                if (isNetwork || QueueDeletedComponent(entity, queuedDeletedEntities, commandBuffer))
                 {
                     if (undoTargets.TryGetValue(entity, out SpatialCandidate target) &&
                         !TryRecordDeletionUndo(entity, in target, record: true))
@@ -715,14 +888,10 @@ namespace AreaBulldozer.Tools
                 $"activity locations: {activityLocationCount}), " +
                 $"spawn locations: {spawnLocationCount}, " +
                 $"asset lanes: {markerNetworkCount}, " +
-                $"network endpoint nodes deleted: " +
-                $"{deletedRoadNodes.Count}, " +
-                $"network nodes updated: " +
-                $"{updatedRoadNodes.Count}, " +
-                $"connected network edges updated: " +
-                $"{updatedConnectedRoadEdges.Count}, " +
+                $"network edges passed to the game: {queuedNetworkEdges}, " +
                 $"protected sub-objects ignored: " +
                 $"{protectedTotal}.");
+
         }
 
         private void QueueRoadDependencyUpdates(
