@@ -36,7 +36,9 @@ import {
     deleteUtilities$,
     dimMarkerBackground$,
     heightFilter$,
+    includeOverriddenVegetation$,
     looseGeneralPropsOnly$,
+    onlyOverriddenVegetation$,
     protectAssetVegetation$,
     treeAgeFilter$,
     undergroundView$,
@@ -58,6 +60,9 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
     const treeAgeFilter = useSafeValue("treeAgeFilter$", treeAgeFilter$, 0);
     const vegetationThinning = useSafeValue("vegetationThinning$", vegetationThinning$, 100);
     const protectAssetVegetation = useSafeValue("protectAssetVegetation$", protectAssetVegetation$, true);
+    const includeOverriddenVegetation = useSafeValue(
+        "includeOverriddenVegetation$", includeOverriddenVegetation$, false);
+    const onlyOverriddenVegetation = useSafeValue("onlyOverriddenVegetation$", onlyOverriddenVegetation$, false);
     const buildingConditionFilter = useSafeValue("buildingConditionFilter$", buildingConditionFilter$, 0);
     const deleteMissingAssets = useSafeValue("deleteMissingAssets$", deleteMissingAssets$, false);
     const deleteSubElements = useSafeValue("deleteSubElements$", deleteSubElements$, false);
@@ -311,6 +316,19 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
 
             {deleteTrees && (
                 <CompactToolSection title={text("VegetationShort", "Vegetation")}>
+                    <IconToolButton
+                        icon="hiddenVegetation"
+                        disabled={!includeOverriddenVegetation}
+                        selected={includeOverriddenVegetation && onlyOverriddenVegetation}
+                        tooltipTitle={text("HiddenVegetationOnly", "Only hidden vegetation")}
+                        tooltipText={includeOverriddenVegetation
+                            ? text(
+                                "HiddenVegetationOnlyTooltip",
+                                "Selects only trees and plants hidden by the game, e.g. under roads or buildings. Visible vegetation stays."
+                            )
+                            : text("HiddenVegetationOnlyRequiresAnarchy", "Available when Anarchy is turned on.")}
+                        onSelect={() => toggle(BindingKeys.setOnlyOverriddenVegetation, onlyOverriddenVegetation)}
+                    />
                     <IconToolButton
                         icon="protectVegetation"
                         selected={protectAssetVegetation}

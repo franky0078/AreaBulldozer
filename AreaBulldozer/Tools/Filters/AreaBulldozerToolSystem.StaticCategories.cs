@@ -87,10 +87,14 @@ namespace AreaBulldozer.Tools
             HasPrefabTrait(prefab, PrefabTraits.PedestrianAccessLocation);
 
         private bool IsSelectionCandidateUsable(in SpatialCandidate candidate, in FilterSnapshot filters) =>
-            IsEntityUsable(candidate.Entity, allowOverridden:
-                candidate.IsMissingAsset || candidate.IsAssetLane || candidate.IsSubElement ||
-                (candidate.IsVegetation && filters.IncludeOverriddenVegetation) ||
-                (candidate.IsSpawnLocation && IsPedestrianAccessLocation(candidate.Entity)));
+            IsEntityUsable(candidate.Entity, allowOverridden: AllowsOverriddenCandidate(in candidate, in filters)) &&
+            (!candidate.IsVegetation || !filters.OnlyOverriddenVegetation ||
+             EntityManager.HasComponent<Overridden>(candidate.Entity));
+
+        private bool AllowsOverriddenCandidate(in SpatialCandidate candidate, in FilterSnapshot filters) =>
+            candidate.IsMissingAsset || candidate.IsAssetLane || candidate.IsSubElement ||
+            (candidate.IsVegetation && filters.IncludeOverriddenVegetation) ||
+            (candidate.IsSpawnLocation && IsPedestrianAccessLocation(candidate.Entity));
 
         private bool MatchesCurrentMarkerType(in SpatialCandidate candidate)
         {

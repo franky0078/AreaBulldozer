@@ -21,6 +21,7 @@ namespace AreaBulldozer.Tools
         public readonly bool DeleteMissingAssets;
         public readonly bool DeleteSubElements;
         public readonly bool IncludeOverriddenVegetation;
+        public readonly bool OnlyOverriddenVegetation;
         public readonly bool DeleteBuildings;
         public readonly AreaBulldozerBuildingConditionFilter BuildingConditionFilter;
         public readonly bool DeleteCars;
@@ -64,6 +65,8 @@ namespace AreaBulldozer.Tools
 
             IncludeOverriddenVegetation =
                 settings.IncludeOverriddenVegetation;
+            OnlyOverriddenVegetation =
+                settings.IncludeOverriddenVegetation && settings.OnlyOverriddenVegetation;
 
             DeleteBuildings =
                 settings.DeleteBuildings;
@@ -159,6 +162,7 @@ namespace AreaBulldozer.Tools
                 ProtectAssetVegetation == other.ProtectAssetVegetation &&
                 IncludeOverriddenVegetation ==
                     other.IncludeOverriddenVegetation &&
+                OnlyOverriddenVegetation == other.OnlyOverriddenVegetation &&
                 DeleteBuildings == other.DeleteBuildings &&
                 BuildingConditionFilter == other.BuildingConditionFilter &&
                 DeleteCars == other.DeleteCars &&
@@ -218,6 +222,7 @@ namespace AreaBulldozer.Tools
             hash |= DeleteNetworkSubObjects ? 1 << 15 : 0;
             hash |= ProtectOwnedObjects ? 1 << 16 : 0;
             hash |= IncludeOverriddenVegetation ? 1 << 17 : 0;
+            hash |= OnlyOverriddenVegetation ? 1 << 30 : 0;
 
             return unchecked(hash * 397 ^ (AssetFilterEnabled ? 1 : 0) ^ (AssetFilterExclude ? 2 : 0) ^
                 (VegetationThinning << 2) ^ (AssetFilterPrefabs?.GetHashCode() ?? 0));

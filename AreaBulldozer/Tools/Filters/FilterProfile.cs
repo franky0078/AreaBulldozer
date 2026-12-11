@@ -113,6 +113,8 @@ namespace AreaBulldozer.Tools
                 setting.AssetFilterExclude = false;
                 setting.AssetFilterPrefabs = "";
             }
+            // Not part of the profile format; a loaded profile starts with visible and hidden vegetation.
+            setting.OnlyOverriddenVegetation = false;
             setting.DeleteSubElements = (Filters & SubElements) != 0;
             setting.DeleteUtilities = (Filters & Utilities) != 0;
             setting.BuildingConditionFilter =

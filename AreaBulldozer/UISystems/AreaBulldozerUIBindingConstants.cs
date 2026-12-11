@@ -47,6 +47,7 @@ namespace AreaBulldozer.UISystems
         public const string TreeAgeFilter = "treeAgeFilter";
         public const string VegetationThinning = "vegetationThinning";
         public const string IncludeOverriddenVegetation = "includeOverriddenVegetation";
+        public const string OnlyOverriddenVegetation = "onlyOverriddenVegetation";
         public const string ProtectAssetVegetation = "protectAssetVegetation";
         public const string DeleteBuildings = "deleteBuildings";
         public const string DeleteCars = "deleteCars";
@@ -106,6 +107,7 @@ namespace AreaBulldozer.UISystems
         public const string SetTreeAgeFilter = "setTreeAgeFilter";
         public const string SetVegetationThinning = "setVegetationThinning";
         public const string SetIncludeOverriddenVegetation = "setIncludeOverriddenVegetation";
+        public const string SetOnlyOverriddenVegetation = "setOnlyOverriddenVegetation";
         public const string SetProtectAssetVegetation = "setProtectAssetVegetation";
         public const string SetDeleteBuildings = "setDeleteBuildings";
         public const string SetDeleteCars = "setDeleteCars";

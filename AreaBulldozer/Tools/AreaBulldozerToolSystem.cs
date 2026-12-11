@@ -678,6 +678,7 @@ namespace AreaBulldozer.Tools
                     $"Active selection - {shapeDescription}. " +
                     $"Active filters - vegetation: {Mod.Settings?.DeleteTrees}, " +
                     $"Anarchy vegetation: {Mod.Settings?.IncludeOverriddenVegetation}, " +
+                    $"hidden vegetation only: {Mod.Settings?.OnlyOverriddenVegetation}, " +
                     $"buildings: {Mod.Settings?.DeleteBuildings}, " +
                     $"cars: {Mod.Settings?.DeleteCars}, " +
                     $"roads: {Mod.Settings?.DeleteRoads}, " +

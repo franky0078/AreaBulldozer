@@ -249,6 +249,9 @@ namespace AreaBulldozer.UISystems
                 AreaBulldozerUIBindingConstants.IncludeOverriddenVegetation,
                 () => Mod.Settings?.IncludeOverriddenVegetation ?? false);
             AddBooleanValueBinding(
+                AreaBulldozerUIBindingConstants.OnlyOverriddenVegetation,
+                () => Mod.Settings?.OnlyOverriddenVegetation ?? false);
+            AddBooleanValueBinding(
                 AreaBulldozerUIBindingConstants.DeleteBuildings,
                 () => Mod.Settings?.DeleteBuildings ?? false);
             AddBooleanValueBinding(
@@ -554,6 +557,9 @@ namespace AreaBulldozer.UISystems
                 AreaBulldozerUIBindingConstants.SetIncludeOverriddenVegetation,
                 (setting, value) =>
                     setting.IncludeOverriddenVegetation = value);
+            AddBooleanSettingTrigger(
+                AreaBulldozerUIBindingConstants.SetOnlyOverriddenVegetation,
+                (setting, value) => setting.OnlyOverriddenVegetation = value);
             AddBooleanSettingTrigger(
                 AreaBulldozerUIBindingConstants.SetDeleteBuildings,
                 (setting, value) => setting.DeleteBuildings = value);

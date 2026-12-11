@@ -138,8 +138,10 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
         ? text("DeletedWithoutUndo", "Deleted without undo: {count}")
             .replace("{count}", String(lastDeletionWithoutUndo))
         : "";
-    const selectionStatus = deletionStatus || selectionPreview;
-    const selectionDetails = [deletionStatus ? selectionPreview : "", unsupportedKinds]
+    // The live selection count wins; the last deletion result shows when nothing is selected.
+    const selectionStatus = selectionPreview || deletionStatus;
+    const selectionStatusWarning = selectionPreview ? undoPreviewWithoutUndo > 0 : lastDeletionWithoutUndo > 0;
+    const selectionDetails = [selectionPreview ? deletionStatus : "", unsupportedKinds]
         .filter(Boolean)
         .join(" · ");
 
@@ -349,7 +351,7 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
                             {selectionStatus && (
                                 <AreaBulldozerTooltip title={selectionStatus} description={selectionDetails}>
                                     <span
-                                        className={undoPreviewWithoutUndo > 0 || lastDeletionWithoutUndo > 0
+                                        className={selectionStatusWarning
                                             ? styles.undoWarning
                                             : styles.undoStatus}
                                         tabIndex={0}

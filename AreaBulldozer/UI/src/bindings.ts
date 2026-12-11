@@ -30,6 +30,7 @@ export const BindingKeys = {
     setTreeAgeFilter: "setTreeAgeFilter",
     setVegetationThinning: "setVegetationThinning",
     setIncludeOverriddenVegetation: "setIncludeOverriddenVegetation",
+    setOnlyOverriddenVegetation: "setOnlyOverriddenVegetation",
     setProtectAssetVegetation: "setProtectAssetVegetation",
     setDeleteBuildings: "setDeleteBuildings",
     setDeleteCars: "setDeleteCars",
@@ -214,6 +215,12 @@ export const protectAssetVegetation$ = bindValue<boolean>(
 export const includeOverriddenVegetation$ = bindValue<boolean>(
     mod.id,
     "includeOverriddenVegetation",
+    false
+);
+
+export const onlyOverriddenVegetation$ = bindValue<boolean>(
+    mod.id,
+    "onlyOverriddenVegetation",
     false
 );
 

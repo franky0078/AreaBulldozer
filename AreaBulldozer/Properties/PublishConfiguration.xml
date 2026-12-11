@@ -48,6 +48,7 @@ The freeform area allows you to create custom deletion zones of almost any shape
 - Vegetation thinning: remove only a set share (10–100 %) of the selected vegetation, spread randomly. Each new click or brush stroke thins the remaining plants again.
 - Release-to-delete brush: Drag to highlight the objects you want to remove, then release the mouse button to delete them as a batch. 
   This applies to everything the brush selects, including roads, trees, buildings, and props.
+- "Only hidden vegetation" button in the vegetation section. Available when Anarchy is on, selects only trees and plants hidden by the game and leaves visible vegetation untouched.
 
 
 **Object filters**
@@ -170,7 +171,7 @@ When reporting a problem, please include:
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-area-bulldozer-area-deletion-tool-with-object-filters.1937211/" />
 
 	<!-- Mod version -->
-	<ModVersion Value="2.4.4" />
+	<ModVersion Value="2.4.5" />
 
 	<!--
 	Recommended game version.
@@ -200,8 +201,9 @@ When reporting a problem, please include:
 
 	<ChangeLog>Latest changes
 
-- fixed a crash or freeze that could occur when deleting multiple road segments
-thanks to bikester1 for reporting the issue and contributing the original fix.</ChangeLog>
+- fixed missing assets hidden under buildings were counted in the selection but not deleted
+- added selected objects hidden by the game are now outlined with a rotated rectangle in the selection color, so they are visible in the preview.
+- added new "Only hidden vegetation" button in the vegetation section. Available when Anarchy is on</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AreaBulldozer" />

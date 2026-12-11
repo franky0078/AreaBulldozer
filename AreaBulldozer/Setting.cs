@@ -135,6 +135,11 @@ namespace AreaBulldozer
         [SettingsUIHidden]
         public bool IncludeOverriddenVegetation { get; set; }
 
+        // Session-only, works with IncludeOverriddenVegetation: select hidden vegetation only.
+        [Colossal.Json.Exclude]
+        [SettingsUIHidden]
+        public bool OnlyOverriddenVegetation { get; set; }
+
         [SettingsUIHidden]
         public bool DeleteBuildings { get; set; }
 
@@ -396,6 +401,7 @@ namespace AreaBulldozer
             DeleteMissingAssets = false;
             DeleteSubElements = false;
             IncludeOverriddenVegetation = false;
+            OnlyOverriddenVegetation = false;
             DeleteBuildings = false;
             BuildingConditionFilter = AreaBulldozerBuildingConditionFilter.All;
             DeleteCars = false;

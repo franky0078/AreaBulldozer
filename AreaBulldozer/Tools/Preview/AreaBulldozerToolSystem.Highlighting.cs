@@ -476,6 +476,7 @@ namespace AreaBulldozer.Tools
             m_HighlightedEntities.Clear();
             m_NextHighlightedEntities?.Clear();
             m_HighlightedAreaEntities.Clear();
+            m_HiddenSelectionMarkers.Clear();
             m_HighlightedAreaEntitiesDirty = false;
 
             if (resetPreviewState)
@@ -492,6 +493,7 @@ namespace AreaBulldozer.Tools
             }
 
             m_HighlightedAreaEntities.Clear();
+            m_HiddenSelectionMarkers.Clear();
             m_HighlightedAreaEntitiesDirty = false;
 
             if (m_HighlightedEntities == null)
@@ -507,6 +509,10 @@ namespace AreaBulldozer.Tools
                     EntityManager.HasBuffer<Game.Areas.Node>(entity))
                 {
                     m_HighlightedAreaEntities.Add(entity);
+                }
+                else if (entity != Entity.Null && EntityManager.Exists(entity))
+                {
+                    CollectHiddenSelectionMarker(entity);
                 }
             }
 

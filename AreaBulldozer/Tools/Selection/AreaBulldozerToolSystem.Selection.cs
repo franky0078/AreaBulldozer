@@ -600,7 +600,11 @@ namespace AreaBulldozer.Tools
             {
                 foreach (Entity entity in m_QueuedBrushDeletion)
                 {
-                    if (!IsEntityUsable(entity) || m_PendingDeletion.Contains(entity))
+                    // Same rule as the selection, so overridden missing assets are not dropped.
+                    bool allowOverridden =
+                        m_QueuedBrushUndoTargets.TryGetValue(entity, out SpatialCandidate queued) &&
+                        AllowsOverriddenCandidate(in queued, in m_QueuedBrushFilters);
+                    if (!IsEntityUsable(entity, allowOverridden) || m_PendingDeletion.Contains(entity))
                     {
                         continue;
                     }

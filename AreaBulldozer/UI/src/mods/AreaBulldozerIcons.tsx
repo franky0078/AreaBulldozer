@@ -20,6 +20,7 @@ export type AreaBulldozerIconType =
     | "undo"
     | "vegetation"
     | "protectVegetation"
+    | "hiddenVegetation"
     | "anarchy"
     | "building"
     | "car"
@@ -191,6 +192,13 @@ export function AreaBulldozerIcon({ type }: { type: AreaBulldozerIconType }) {
             return (
                 <svg {...common}>
                     <path d="M16 4 9 14h4l-6 8h7v6h4v-6h7l-6-8h4L16 4Z" />
+                </svg>
+            );
+
+        case "hiddenVegetation":
+            return (
+                <svg {...common}>
+                    <path d="M16 4 9 14h4l-6 8h7v6h4v-6h7l-6-8h4L16 4Z" strokeDasharray="3 2.5" />
                 </svg>
             );
 

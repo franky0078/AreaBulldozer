@@ -35,6 +35,9 @@ namespace AreaBulldozer.Tools
             NativeArray<float3> polylineControlPoints =
                 BuildPolylineControlPreviewPoints();
 
+            NativeArray<float3> hiddenSelectionMarkers =
+                BuildHiddenSelectionMarkers();
+
             float selectionLineWidth =
                 math.clamp(
                     Mod.Settings?.SelectionLineThickness ?? 65,
@@ -97,6 +100,8 @@ namespace AreaBulldozer.Tools
                         polylineBrushPoints,
                     PolylineControlPoints =
                         polylineControlPoints,
+                    HiddenSelectionMarkers =
+                        hiddenSelectionMarkers,
                     CurvedPolyline =
                         UseCurvedPolyline,
                     FreeAreaPolygon =
@@ -481,6 +486,10 @@ namespace AreaBulldozer.Tools
             public NativeArray<float3>
                 PolylineControlPoints;
 
+            [DeallocateOnJobCompletion]
+            public NativeArray<float3>
+                HiddenSelectionMarkers;
+
             public bool CurvedPolyline;
             public bool FreeAreaPolygon;
 
@@ -518,6 +527,11 @@ namespace AreaBulldozer.Tools
                 DrawSurfaceOutlines(
                     surfaceOutlineColor);
 
+                // Same color as the game's selection outline.
+                DrawHiddenSelectionMarkers(
+                    surfaceOutlineColor,
+                    lineWidth);
+
                 switch ((AreaBulldozerSelectionShape)SelectionShape)
                 {
                     case AreaBulldozerSelectionShape.Square:
@@ -553,6 +567,34 @@ namespace AreaBulldozer.Tools
                             Position,
                             radius * 2f);
                         return;
+                }
+            }
+
+            private void DrawHiddenSelectionMarkers(
+                UnityEngine.Color markerColor,
+                float lineWidth)
+            {
+                UnityEngine.Color fillColor = markerColor;
+                fillColor.a = 0.3f;
+                float cornerOverlap = math.clamp(lineWidth * 0.5f, 0.05f, 1f);
+
+                for (int index = 0; index + 3 < HiddenSelectionMarkers.Length; index += 4)
+                {
+                    float3 c0 = HiddenSelectionMarkers[index];
+                    float3 c1 = HiddenSelectionMarkers[index + 1];
+                    float3 c2 = HiddenSelectionMarkers[index + 2];
+                    float3 c3 = HiddenSelectionMarkers[index + 3];
+
+                    // Fill: one wide line across the rectangle.
+                    OverlayBuffer.DrawLine(
+                        fillColor,
+                        new Line3.Segment((c0 + c3) * 0.5f, (c1 + c2) * 0.5f),
+                        math.distance(c0.xz, c3.xz));
+
+                    OverlayBuffer.DrawLine(markerColor, CreateExtendedSegment(c0, c1, cornerOverlap), lineWidth);
+                    OverlayBuffer.DrawLine(markerColor, CreateExtendedSegment(c1, c2, cornerOverlap), lineWidth);
+                    OverlayBuffer.DrawLine(markerColor, CreateExtendedSegment(c2, c3, cornerOverlap), lineWidth);
+                    OverlayBuffer.DrawLine(markerColor, CreateExtendedSegment(c3, c0, cornerOverlap), lineWidth);
                 }
             }
 

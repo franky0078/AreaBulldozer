@@ -76,6 +76,7 @@ namespace AreaBulldozer.UISystems
             FilterProfilesEnabled && Mod.Settings is Setting setting && m_ActiveFilterProfileId.Length > 0 &&
             FindFilterProfile(m_ActiveFilterProfileId) is FilterProfile profile &&
             (FilterProfile.Capture(setting) != profile.Filters ||
+             (setting.IncludeOverriddenVegetation && setting.OnlyOverriddenVegetation) ||
              GetAssetProfileSelection(setting) != profile.AssetSelection ||
              !profile.Brush.HasValue ||
              !profile.Brush.Value.Matches(ProfilePolygonSystem.CaptureProfileBrush(setting)));
