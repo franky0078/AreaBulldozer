@@ -111,6 +111,28 @@ namespace AreaBulldozer.Tools
             }
         }
 
+        private void IncludeQueuedBrushHighlights()
+        {
+            if (m_QueuedBrushDeletion == null ||
+                m_QueuedBrushDeletion.Count == 0)
+            {
+                return;
+            }
+
+            foreach (Entity entity in m_QueuedBrushDeletion)
+            {
+                if (entity == Entity.Null ||
+                    !EntityManager.Exists(entity) ||
+                    EntityManager.HasComponent<Deleted>(entity) ||
+                    EntityManager.HasComponent<Game.Areas.Area>(entity))
+                {
+                    continue;
+                }
+
+                m_NextHighlightedEntities.Add(entity);
+            }
+        }
+
         private void ApplyPreviewHighlightDiff()
         {
             if (m_HighlightedEntities == null ||
@@ -118,6 +140,8 @@ namespace AreaBulldozer.Tools
             {
                 return;
             }
+
+            IncludeQueuedBrushHighlights();
 
             m_HighlightAddBuffer.Clear();
             m_HighlightRemoveBuffer.Clear();
@@ -195,9 +219,35 @@ namespace AreaBulldozer.Tools
 
         private void ApplyHighlightComponentChanges(
             List<Entity> entitiesToHighlight,
-            List<Entity> entitiesToUnhighlight)
+            List<Entity> entitiesToUnhighlight,
+            EntityCommandBuffer? commandBuffer = null)
         {
             long applyStart = PerfTrace.Begin();
+
+            // Highlighting used to add/remove components directly through
+            // EntityManager while the tool was running. Every add/remove moves
+            // entities to a different archetype and can destroy the chunk a
+            // game job is still reading, which shows up as a native crash in
+            // the Burst chunk accessors. Queue the changes on the tool output
+            // barrier instead, so they are applied at the game's safe
+            // structural-change point together with the tool's other changes.
+            EntityCommandBuffer? highlightCommandBuffer = commandBuffer;
+            if (!highlightCommandBuffer.HasValue &&
+                m_ToolOutputBarrier != null)
+            {
+                try
+                {
+                    highlightCommandBuffer =
+                        m_ToolOutputBarrier.CreateCommandBuffer();
+                }
+                catch (System.Exception)
+                {
+                    // SafeCommandBufferSystem disallows CreateCommandBuffer
+                    // after its OnUpdate and during world teardown. Fall back
+                    // to direct EntityManager changes in those paths.
+                    highlightCommandBuffer = null;
+                }
+            }
 
             m_HighlightBatchAdd.Clear();
             m_HighlightBatchRemove.Clear();
@@ -244,9 +294,21 @@ namespace AreaBulldozer.Tools
                 }
             }
 
-            ApplyComponentBatch(m_HighlightBatchAdd, ComponentType.ReadWrite<Highlighted>(), add: true);
-            ApplyComponentBatch(m_HighlightBatchRemove, ComponentType.ReadWrite<Highlighted>(), add: false);
-            ApplyComponentBatch(m_HighlightBatchUpdated, ComponentType.ReadWrite<BatchesUpdated>(), add: true);
+            ApplyComponentBatch(
+                m_HighlightBatchAdd,
+                ComponentType.ReadWrite<Highlighted>(),
+                add: true,
+                highlightCommandBuffer);
+            ApplyComponentBatch(
+                m_HighlightBatchRemove,
+                ComponentType.ReadWrite<Highlighted>(),
+                add: false,
+                highlightCommandBuffer);
+            ApplyComponentBatch(
+                m_HighlightBatchUpdated,
+                ComponentType.ReadWrite<BatchesUpdated>(),
+                add: true,
+                highlightCommandBuffer);
 
             PerfTrace.End(
                 PerfTrace.HighlightApply,
@@ -266,10 +328,32 @@ namespace AreaBulldozer.Tools
         private void ApplyComponentBatch(
             List<Entity> entities,
             ComponentType componentType,
-            bool add)
+            bool add,
+            EntityCommandBuffer? commandBuffer)
         {
             if (entities.Count == 0)
             {
+                return;
+            }
+
+            if (commandBuffer.HasValue)
+            {
+                EntityCommandBuffer buffer = commandBuffer.Value;
+
+                for (int index = 0; index < entities.Count; index++)
+                {
+                    Entity entity = entities[index];
+
+                    if (add)
+                    {
+                        buffer.AddComponent(entity, componentType);
+                    }
+                    else
+                    {
+                        buffer.RemoveComponent(entity, componentType);
+                    }
+                }
+
                 return;
             }
 
@@ -313,7 +397,8 @@ namespace AreaBulldozer.Tools
         }
 
         private void RemoveHighlightsBeforeDeletion(
-            HashSet<Entity> entities)
+            HashSet<Entity> entities,
+            EntityCommandBuffer? commandBuffer = null)
         {
             if (entities == null ||
                 entities.Count == 0)
@@ -351,11 +436,13 @@ namespace AreaBulldozer.Tools
 
             ApplyHighlightComponentChanges(
                 null,
-                m_HighlightRemoveBuffer);
+                m_HighlightRemoveBuffer,
+                commandBuffer);
         }
 
         private void ClearSelectionPreview(
-            bool resetPreviewState = true)
+            bool resetPreviewState = true,
+            EntityCommandBuffer? commandBuffer = null)
         {
             ClearUndoPreview();
             if (m_HighlightedEntities == null)
@@ -383,7 +470,8 @@ namespace AreaBulldozer.Tools
 
             ApplyHighlightComponentChanges(
                 null,
-                m_HighlightRemoveBuffer);
+                m_HighlightRemoveBuffer,
+                commandBuffer);
 
             m_HighlightedEntities.Clear();
             m_NextHighlightedEntities?.Clear();

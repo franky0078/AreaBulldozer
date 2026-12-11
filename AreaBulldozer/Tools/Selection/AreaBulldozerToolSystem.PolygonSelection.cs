@@ -218,6 +218,11 @@ namespace AreaBulldozer.Tools
 
         private void ExecuteFreeAreaPolygonDeletion()
         {
+            if (!CanApplyNetworkDeletion)
+            {
+                return;
+            }
+
             if (m_PolylinePoints.Count < 3 ||
                 !CanCloseFreeAreaPolygon())
             {
