@@ -27,6 +27,7 @@ export const BindingKeys = {
     setDeleteSubElements: "setDeleteSubElements",
     setDeleteTrees: "setDeleteTrees",
     undoDeletion: "undoDeletion",
+    deleteAllMissingAssets: "deleteAllMissingAssets",
     setTreeAgeFilter: "setTreeAgeFilter",
     setVegetationThinning: "setVegetationThinning",
     setIncludeOverriddenVegetation: "setIncludeOverriddenVegetation",
@@ -61,6 +62,9 @@ export const BindingKeys = {
     setUIScale: "setUIScale",
     setUseCompactToolPanel: "setUseCompactToolPanel",
     setUseFilterProfiles: "setUseFilterProfiles",
+    setShowStatusSelected: "setShowStatusSelected",
+    setShowStatusUndo: "setShowStatusUndo",
+    setShowStatusHidden: "setShowStatusHidden",
     setConfirmLargeSelection: "setConfirmLargeSelection",
     setLargeSelectionThreshold: "setLargeSelectionThreshold",
 
@@ -101,6 +105,18 @@ export const lastDeletionWithoutUndo$ = bindValue<number>(mod.id, "lastDeletionW
 export const lastUndoRestored$ = bindValue<number>(mod.id, "lastUndoRestored", 0);
 
 export const lastUndoSkipped$ = bindValue<number>(mod.id, "lastUndoSkipped", 0);
+
+// Undo steps available (max. 5) and hidden objects in the current selection.
+export const deletionUndoSteps$ = bindValue<number>(mod.id, "deletionUndoSteps", 0);
+export const undoPreviewHidden$ = bindValue<number>(mod.id, "undoPreviewHidden", 0);
+
+// Missing assets indexed in the whole city (missing-asset filter on).
+export const missingAssetCount$ = bindValue<number>(mod.id, "missingAssetCount", 0);
+
+// Status line parts that can be switched off in the options window.
+export const showStatusSelected$ = bindValue<boolean>(mod.id, "showStatusSelected", true);
+export const showStatusUndo$ = bindValue<boolean>(mod.id, "showStatusUndo", true);
+export const showStatusHidden$ = bindValue<boolean>(mod.id, "showStatusHidden", true);
 
 export const brushRadius$ = bindValue<number>(mod.id, "brushRadius", 30);
 

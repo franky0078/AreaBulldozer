@@ -100,6 +100,15 @@ namespace AreaBulldozer.UISystems
                 AreaBulldozerUIBindingConstants.DeletionUndoCount,
                 () => m_Tool?.DeletionUndoCount ?? 0));
             AddUpdateBinding(new GetterValueBinding<int>(group,
+                AreaBulldozerUIBindingConstants.DeletionUndoSteps,
+                () => m_Tool?.DeletionUndoSteps ?? 0));
+            AddUpdateBinding(new GetterValueBinding<int>(group,
+                AreaBulldozerUIBindingConstants.UndoPreviewHidden,
+                () => m_Tool?.UndoPreviewHidden ?? 0));
+            AddUpdateBinding(new GetterValueBinding<int>(group,
+                AreaBulldozerUIBindingConstants.MissingAssetCount,
+                () => m_Tool?.MissingAssetCount ?? 0));
+            AddUpdateBinding(new GetterValueBinding<int>(group,
                 AreaBulldozerUIBindingConstants.UndoPreviewTotal,
                 () => m_Tool?.UndoPreviewTotal ?? 0));
             AddUpdateBinding(new GetterValueBinding<int>(group,
@@ -251,6 +260,15 @@ namespace AreaBulldozer.UISystems
             AddBooleanValueBinding(
                 AreaBulldozerUIBindingConstants.OnlyOverriddenVegetation,
                 () => Mod.Settings?.OnlyOverriddenVegetation ?? false);
+            AddBooleanValueBinding(
+                AreaBulldozerUIBindingConstants.ShowStatusSelected,
+                () => Mod.Settings?.ShowStatusSelected ?? true);
+            AddBooleanValueBinding(
+                AreaBulldozerUIBindingConstants.ShowStatusUndo,
+                () => Mod.Settings?.ShowStatusUndo ?? true);
+            AddBooleanValueBinding(
+                AreaBulldozerUIBindingConstants.ShowStatusHidden,
+                () => Mod.Settings?.ShowStatusHidden ?? true);
             AddBooleanValueBinding(
                 AreaBulldozerUIBindingConstants.DeleteBuildings,
                 () => Mod.Settings?.DeleteBuildings ?? false);
@@ -407,6 +425,9 @@ namespace AreaBulldozer.UISystems
             AddBinding(new TriggerBinding(group,
                 AreaBulldozerUIBindingConstants.UndoDeletion,
                 () => m_Tool?.RequestDeletionUndo()));
+            AddBinding(new TriggerBinding(group,
+                AreaBulldozerUIBindingConstants.DeleteAllMissingAssets,
+                () => m_Tool?.RequestDeleteAllMissingAssets()));
 
             AddBinding(new TriggerBinding<int>(group,
                 AreaBulldozerUIBindingConstants.SetHeightFilter, value =>
@@ -560,6 +581,15 @@ namespace AreaBulldozer.UISystems
             AddBooleanSettingTrigger(
                 AreaBulldozerUIBindingConstants.SetOnlyOverriddenVegetation,
                 (setting, value) => setting.OnlyOverriddenVegetation = value);
+            AddBooleanSettingTrigger(
+                AreaBulldozerUIBindingConstants.SetShowStatusSelected,
+                (setting, value) => setting.ShowStatusSelected = value);
+            AddBooleanSettingTrigger(
+                AreaBulldozerUIBindingConstants.SetShowStatusUndo,
+                (setting, value) => setting.ShowStatusUndo = value);
+            AddBooleanSettingTrigger(
+                AreaBulldozerUIBindingConstants.SetShowStatusHidden,
+                (setting, value) => setting.ShowStatusHidden = value);
             AddBooleanSettingTrigger(
                 AreaBulldozerUIBindingConstants.SetDeleteBuildings,
                 (setting, value) => setting.DeleteBuildings = value);

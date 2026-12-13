@@ -12,6 +12,9 @@ import {
     protectAssetVegetation$,
     protectOwnedObjects$,
     selectionLineThickness$,
+    showStatusHidden$,
+    showStatusSelected$,
+    showStatusUndo$,
     UI_SCALE_MIN,
     UI_SCALE_MAX,
     UI_SCALE_STEP,
@@ -59,6 +62,9 @@ export function AreaBulldozerQuickOptions({ text, dragging, onDragStart }: Quick
     const threshold = useSafeValue("largeSelectionThreshold$", largeSelectionThreshold$, 250);
     const darkness = useSafeValue("markerBackgroundDarkness$", markerBackgroundDarkness$, 40);
     const lineThickness = useSafeValue("selectionLineThickness$", selectionLineThickness$, 65);
+    const showSelected = useSafeValue("showStatusSelected$", showStatusSelected$, true);
+    const showUndo = useSafeValue("showStatusUndo$", showStatusUndo$, true);
+    const showHidden = useSafeValue("showStatusHidden$", showStatusHidden$, true);
 
     const title = text("ToolOptionsTitle", "Options");
     const sizeLabel = text("ToolOptionsSize", "UI size");
@@ -262,6 +268,24 @@ export function AreaBulldozerQuickOptions({ text, dragging, onDragStart }: Quick
                     LINE_THICKNESS_STEP,
                     "",
                     text("SelectionLineThicknessTooltip", "Sets a fixed outline thickness for the circular and square selection shapes. The thickness no longer changes with the selection size.")
+                )}
+                {renderToggle(
+                    BindingKeys.setShowStatusSelected,
+                    text("ShowStatusSelected", "Show selected count"),
+                    text("ShowStatusSelectedTooltip", "Shows how many objects are selected in the status line."),
+                    showSelected
+                )}
+                {renderToggle(
+                    BindingKeys.setShowStatusUndo,
+                    text("ShowStatusUndo", "Show undo info"),
+                    text("ShowStatusUndoTooltip", "Shows objects without undo and the result of the last deletion and undo in the status line."),
+                    showUndo
+                )}
+                {renderToggle(
+                    BindingKeys.setShowStatusHidden,
+                    text("ShowStatusHidden", "Show hidden count"),
+                    text("ShowStatusHiddenTooltip", "Shows how many selected objects are hidden by the game, e.g. under roads or buildings."),
+                    showHidden
                 )}
             </div>
 

@@ -37,6 +37,11 @@ namespace AreaBulldozer.UISystems
         public const string DeleteSubElements = "deleteSubElements";
         public const string DeleteTrees = "deleteTrees";
         public const string DeletionUndoCount = "deletionUndoCount";
+        public const string DeletionUndoSteps = "deletionUndoSteps";
+        public const string UndoPreviewHidden = "undoPreviewHidden";
+        public const string ShowStatusSelected = "showStatusSelected";
+        public const string ShowStatusUndo = "showStatusUndo";
+        public const string ShowStatusHidden = "showStatusHidden";
         public const string UndoPreviewTotal = "undoPreviewTotal";
         public const string UndoPreviewWithoutUndo = "undoPreviewWithoutUndo";
         public const string UndoPreviewWithoutUndoKinds = "undoPreviewWithoutUndoKinds";
@@ -44,6 +49,8 @@ namespace AreaBulldozer.UISystems
         public const string LastUndoRestored = "lastUndoRestored";
         public const string LastUndoSkipped = "lastUndoSkipped";
         public const string UndoDeletion = "undoDeletion";
+        public const string DeleteAllMissingAssets = "deleteAllMissingAssets";
+        public const string MissingAssetCount = "missingAssetCount";
         public const string TreeAgeFilter = "treeAgeFilter";
         public const string VegetationThinning = "vegetationThinning";
         public const string IncludeOverriddenVegetation = "includeOverriddenVegetation";
@@ -129,6 +136,9 @@ namespace AreaBulldozer.UISystems
         public const string SetDimMarkerBackground = "setDimMarkerBackground";
         public const string SetMarkerBackgroundDarkness = "setMarkerBackgroundDarkness";
         public const string SetSelectionLineThickness = "setSelectionLineThickness";
+        public const string SetShowStatusSelected = "setShowStatusSelected";
+        public const string SetShowStatusUndo = "setShowStatusUndo";
+        public const string SetShowStatusHidden = "setShowStatusHidden";
 
         public const string SetDeleteBuildingSubObjects = "setDeleteBuildingSubObjects";
         public const string SetDeleteNetworkSubObjects = "setDeleteNetworkSubObjects";

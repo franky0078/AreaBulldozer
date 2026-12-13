@@ -32,23 +32,12 @@ namespace AreaBulldozer.Tools
         private readonly List<VegetationSnapshot> m_VegetationUndo = new();
         private bool m_DeletionUndoRequested;
 
-        internal int DeletionUndoCount => m_VegetationUndo.Count + m_BuildingUndo.Count + m_CarUndo.Count +
-            m_DecorationUndo.Count + m_SurfaceUndo.Count + m_NetworkUndo.Count + m_SubElementLaneUndo.Count;
-
+        // Clears the current step and all parked steps.
         private void ClearDeletionUndo()
         {
-            m_VegetationUndo.Clear();
-            m_BuildingUndo.Clear();
-            m_CarUndo.Clear();
-            m_DecorationUndo.Clear();
-            m_SurfaceUndo.Clear();
-            m_NetworkUndo.Clear();
-            m_NetworkUndoNodes.Clear();
-            m_SubElementLaneUndo.Clear();
-            ClearNetworkTransitUndo();
-            m_LastDeletionWithoutUndo = 0;
-            m_LastUndoRestored = 0;
-            m_LastUndoSkipped = 0;
+            ClearCurrentDeletionUndo();
+            m_DeletionUndoHistory.Clear();
+            m_HasDeletionUndoFilters = false;
         }
 
         internal void RequestDeletionUndo()
@@ -283,6 +272,7 @@ namespace AreaBulldozer.Tools
             m_DeletionUndoRequested = false;
             ResetContinuousDeleteState();
             CancelLargeSelectionConfirmation();
+            RestoreParkedDeletionUndoStep();
 
             int restored = 0;
             int skipped = 0;
@@ -378,7 +368,8 @@ namespace AreaBulldozer.Tools
 
             m_LastUndoRestored = restored;
             m_LastUndoSkipped = skipped;
-            SafeLogInfo($"Deletion undo: restored {restored}, skipped {skipped}, without undo {m_LastDeletionWithoutUndo}.");
+            SafeLogInfo($"Deletion undo: restored {restored}, skipped {skipped}, without undo {m_LastDeletionWithoutUndo}, " +
+                $"steps left {DeletionUndoSteps}.");
             return true;
         }
 

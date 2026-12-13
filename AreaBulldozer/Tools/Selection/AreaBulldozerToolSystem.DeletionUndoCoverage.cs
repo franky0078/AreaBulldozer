@@ -16,6 +16,7 @@ namespace AreaBulldozer.Tools
         internal int UndoPreviewTotal { get; private set; }
         internal int UndoPreviewWithoutUndo { get; private set; }
         internal int UndoPreviewWithoutUndoKinds { get; private set; }
+        internal int UndoPreviewHidden { get; private set; }
         internal int LastDeletionWithoutUndo => m_LastDeletionWithoutUndo;
         internal int LastUndoRestored => m_LastUndoRestored;
         internal int LastUndoSkipped => m_LastUndoSkipped;
@@ -87,6 +88,7 @@ namespace AreaBulldozer.Tools
             int total = 0;
             int withoutUndo = 0;
             int unsupportedKinds = 0;
+            int hidden = 0;
             foreach (KeyValuePair<Entity, SpatialCandidate> target in m_PreviewUndoTargets)
             {
                 // A selected edge already removes its owned lanes.
@@ -100,6 +102,11 @@ namespace AreaBulldozer.Tools
                 }
 
                 total++;
+                if (EntityManager.HasComponent<Overridden>(target.Key))
+                {
+                    hidden++;
+                }
+
                 if (!TryRecordDeletionUndo(target.Key, target.Value, record: false))
                 {
                     withoutUndo++;
@@ -111,6 +118,7 @@ namespace AreaBulldozer.Tools
             UndoPreviewTotal = total;
             UndoPreviewWithoutUndo = withoutUndo;
             UndoPreviewWithoutUndoKinds = unsupportedKinds;
+            UndoPreviewHidden = hidden;
             m_PreviewUndoTargets.Clear();
         }
 
@@ -119,6 +127,7 @@ namespace AreaBulldozer.Tools
             UndoPreviewTotal = 0;
             UndoPreviewWithoutUndo = 0;
             UndoPreviewWithoutUndoKinds = 0;
+            UndoPreviewHidden = 0;
             m_PreviewUndoTargets.Clear();
         }
     }

@@ -777,7 +777,7 @@ namespace AreaBulldozer.Tools
 
             if (!continueUndoStroke || !m_ContinuousStrokeRecordedDeletion)
             {
-                ClearDeletionUndo();
+                BeginDeletionUndoStep();
             }
 
             RecordNetworkTransitForUndo(selectedNetworks);

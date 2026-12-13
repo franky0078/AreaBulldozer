@@ -76,7 +76,7 @@ namespace AreaBulldozer.UISystems
             FilterProfilesEnabled && Mod.Settings is Setting setting && m_ActiveFilterProfileId.Length > 0 &&
             FindFilterProfile(m_ActiveFilterProfileId) is FilterProfile profile &&
             (FilterProfile.Capture(setting) != profile.Filters ||
-             (setting.IncludeOverriddenVegetation && setting.OnlyOverriddenVegetation) ||
+             FilterProfile.CaptureExtended(setting) != profile.ExtendedFilters ||
              GetAssetProfileSelection(setting) != profile.AssetSelection ||
              !profile.Brush.HasValue ||
              !profile.Brush.Value.Matches(ProfilePolygonSystem.CaptureProfileBrush(setting)));
@@ -142,6 +142,7 @@ namespace AreaBulldozer.UISystems
 
             var profile = new FilterProfile(Guid.NewGuid().ToString("N"), name, FilterProfile.Capture(Mod.Settings))
             {
+                ExtendedFilters = FilterProfile.CaptureExtended(Mod.Settings),
                 Brush = ProfilePolygonSystem.CaptureProfileBrush(Mod.Settings),
                 AssetSelection = AssetFilterSettings.Capture(Mod.Settings)
             };
@@ -161,6 +162,7 @@ namespace AreaBulldozer.UISystems
             if (profile != null)
             {
                 profile.Filters = FilterProfile.Capture(Mod.Settings);
+                profile.ExtendedFilters = FilterProfile.CaptureExtended(Mod.Settings);
                 profile.Brush = ProfilePolygonSystem.CaptureProfileBrush(Mod.Settings);
                 profile.AssetSelection = AssetFilterSettings.Capture(Mod.Settings);
                 SaveFilterProfiles();

@@ -14,6 +14,11 @@ namespace AreaBulldozer.Tools
         private const int Utilities = 1 << 28;
         private const int BuildingConditionShift = 29;
 
+        // All 31 bits of Filters are used. Further filters go into ExtendedFilters, saved as an
+        // extra line "x=<bits>" at the end of the asset block: older versions skip lines without "/".
+        private const string ExtendedLinePrefix = "\nx=";
+        private const int OnlyHiddenVegetation = 1 << 0;
+
         // Keep the order stable: each entry is one bit in the saved profile format.
         private static readonly (Func<Setting, bool> Read, Action<Setting, bool> Write)[] Flags =
         {
@@ -65,6 +70,7 @@ namespace AreaBulldozer.Tools
         internal string Id { get; }
         internal string Name { get; set; }
         internal int Filters { get; set; }
+        internal int ExtendedFilters { get; set; }
 
         internal BrushSettings? Brush { get; set; }
         internal string AssetSelection { get; set; } = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("0\n"));
@@ -104,6 +110,9 @@ namespace AreaBulldozer.Tools
             return filters;
         }
 
+        internal static int CaptureExtended(Setting setting) =>
+            setting.OnlyOverriddenVegetation ? OnlyHiddenVegetation : 0;
+
         internal void Apply(Setting setting)
         {
             if (!AssetFilterSettings.TryApply(AssetSelection, setting))
@@ -113,8 +122,7 @@ namespace AreaBulldozer.Tools
                 setting.AssetFilterExclude = false;
                 setting.AssetFilterPrefabs = "";
             }
-            // Not part of the profile format; a loaded profile starts with visible and hidden vegetation.
-            setting.OnlyOverriddenVegetation = false;
+            setting.OnlyOverriddenVegetation = (ExtendedFilters & OnlyHiddenVegetation) != 0;
             setting.DeleteSubElements = (Filters & SubElements) != 0;
             setting.DeleteUtilities = (Filters & Utilities) != 0;
             setting.BuildingConditionFilter =
@@ -174,7 +182,11 @@ namespace AreaBulldozer.Tools
                     profile.Brush = brush;
                 }
 
-                if (columns.Length == 5) profile.AssetSelection = columns[4];
+                if (columns.Length == 5)
+                {
+                    profile.AssetSelection = SplitExtendedFilters(columns[4], out int extended);
+                    profile.ExtendedFilters = extended;
+                }
                 profiles.Add(profile);
             }
 
@@ -184,7 +196,56 @@ namespace AreaBulldozer.Tools
         internal string Serialize()
         {
             string row = Id + "\t" + Name + "\t" + Filters.ToString(CultureInfo.InvariantCulture);
-            return row + "\t" + (Brush.HasValue ? Brush.Value.Serialize() : "") + "\t" + AssetSelection;
+            return row + "\t" + (Brush.HasValue ? Brush.Value.Serialize() : "") + "\t" +
+                JoinExtendedFilters(AssetSelection, ExtendedFilters);
+        }
+
+        // Profiles without extended filters stay byte-identical to the old format.
+        private static string JoinExtendedFilters(string assetSelection, int extended)
+        {
+            if (extended == 0 || string.IsNullOrEmpty(assetSelection))
+            {
+                return assetSelection;
+            }
+
+            try
+            {
+                string decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(assetSelection));
+                return Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+                    decoded + ExtendedLinePrefix + extended.ToString(CultureInfo.InvariantCulture)));
+            }
+            catch (FormatException)
+            {
+                return assetSelection;
+            }
+        }
+
+        private static string SplitExtendedFilters(string stored, out int extended)
+        {
+            extended = 0;
+            if (string.IsNullOrEmpty(stored) || stored.Length > 750000)
+            {
+                return stored;
+            }
+
+            try
+            {
+                string decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(stored));
+                int index = decoded.LastIndexOf(ExtendedLinePrefix, StringComparison.Ordinal);
+                if (index < 0 ||
+                    !int.TryParse(decoded.Substring(index + ExtendedLinePrefix.Length), NumberStyles.None,
+                        CultureInfo.InvariantCulture, out int bits))
+                {
+                    return stored;
+                }
+
+                extended = bits;
+                return Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(decoded.Substring(0, index)));
+            }
+            catch (FormatException)
+            {
+                return stored;
+            }
         }
 
         internal readonly struct BrushSettings

@@ -12,6 +12,7 @@ import {
     SectionText,
     Stepper,
     ToolPanelContext,
+    ValueField,
 } from "./AreaBulldozerToolPanelControls";
 import {
     BindingKeys,
@@ -37,6 +38,7 @@ import {
     dimMarkerBackground$,
     heightFilter$,
     includeOverriddenVegetation$,
+    missingAssetCount$,
     looseGeneralPropsOnly$,
     onlyOverriddenVegetation$,
     protectAssetVegetation$,
@@ -65,6 +67,7 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
     const onlyOverriddenVegetation = useSafeValue("onlyOverriddenVegetation$", onlyOverriddenVegetation$, false);
     const buildingConditionFilter = useSafeValue("buildingConditionFilter$", buildingConditionFilter$, 0);
     const deleteMissingAssets = useSafeValue("deleteMissingAssets$", deleteMissingAssets$, false);
+    const missingAssetCount = useSafeValue("missingAssetCount$", missingAssetCount$, 0);
     const deleteSubElements = useSafeValue("deleteSubElements$", deleteSubElements$, false);
     const deleteTrees = useSafeValue("deleteTrees$", deleteTrees$, false);
     const deleteBuildings = useSafeValue("deleteBuildings$", deleteBuildings$, false);
@@ -314,6 +317,15 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
                 </div>
             </CompactToolSection>
 
+            {deleteMissingAssets && (
+                <CompactToolSection title={text("MissingAssets", "Missing assets")}>
+                    <ValueField
+                        value={text("MissingAssetsFound", "{count} found").replace("{count}", String(missingAssetCount))}
+                    />
+                    <DeleteAllMissingAssetsButton text={text} count={missingAssetCount} />
+                </CompactToolSection>
+            )}
+
             {deleteTrees && (
                 <CompactToolSection title={text("VegetationShort", "Vegetation")}>
                     <IconToolButton
@@ -321,12 +333,18 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
                         disabled={!includeOverriddenVegetation}
                         selected={includeOverriddenVegetation && onlyOverriddenVegetation}
                         tooltipTitle={text("HiddenVegetationOnly", "Only hidden vegetation")}
-                        tooltipText={includeOverriddenVegetation
-                            ? text(
+                        tooltipText={[
+                            text(
                                 "HiddenVegetationOnlyTooltip",
                                 "Selects only trees and plants hidden by the game, e.g. under roads or buildings. Visible vegetation stays."
-                            )
-                            : text("HiddenVegetationOnlyRequiresAnarchy", "Available when Anarchy is turned on.")}
+                            ),
+                            includeOverriddenVegetation
+                                ? ""
+                                : text(
+                                    "HiddenVegetationOnlyRequiresAnarchy",
+                                    "Turn on Anarchy first (button at the top right of the navigation row)."
+                                ),
+                        ].filter(Boolean).join(" ")}
                         onSelect={() => toggle(BindingKeys.setOnlyOverriddenVegetation, onlyOverriddenVegetation)}
                     />
                     <IconToolButton
@@ -525,5 +543,51 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
                 </CompactToolSection>
             )}
         </>
+    );
+}
+
+const DELETE_ALL_CONFIRM_MS = 5000;
+
+// Two clicks within five seconds delete every missing asset of the city.
+function DeleteAllMissingAssetsButton({ text, count }: { text: SectionText; count: number }) {
+    const [confirming, setConfirming] = React.useState(false);
+
+    React.useEffect(() => {
+        if (!confirming) {
+            return;
+        }
+
+        const timer = setTimeout(() => setConfirming(false), DELETE_ALL_CONFIRM_MS);
+        return () => clearTimeout(timer);
+    }, [confirming]);
+
+    React.useEffect(() => {
+        if (count === 0) {
+            setConfirming(false);
+        }
+    }, [count]);
+
+    return (
+        <IconToolButton
+            icon="trash"
+            disabled={count === 0}
+            selected={confirming}
+            marker={confirming}
+            tooltipTitle={confirming
+                ? text("DeleteAllMissingAssetsConfirm", "Click again to delete")
+                : text("DeleteAllMissingAssets", "Delete all missing assets")}
+            tooltipText={text(
+                "DeleteAllMissingAssetsTooltip",
+                "Deletes all {count} missing assets in the city, hidden ones included. Click twice within five seconds. Missing assets cannot be restored with undo."
+            ).replace("{count}", String(count))}
+            onSelect={() => {
+                if (confirming) {
+                    setConfirming(false);
+                    trigger(mod.id, BindingKeys.deleteAllMissingAssets);
+                } else {
+                    setConfirming(true);
+                }
+            }}
+        />
     );
 }

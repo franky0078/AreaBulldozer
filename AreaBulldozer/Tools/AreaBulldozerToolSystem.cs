@@ -626,6 +626,7 @@ namespace AreaBulldozer.Tools
             ClearAssetSelectionUndo();
             ResetAssetFilterRuntime();
             m_DeletionUndoRequested = false;
+            m_DeleteAllMissingAssetsRequested = false;
 
             if (mode == GameMode.Game || mode == GameMode.Editor)
             {
@@ -1033,6 +1034,8 @@ namespace AreaBulldozer.Tools
             UpdateHeightView();
             ObserveCarFilterPauseOverride();
             CleanupPendingDeletions();
+            ClearDeletionUndoOnFilterChange();
+            if (CanApplyNetworkDeletion) ProcessDeleteAllMissingAssets();
             bool undoClicked = CanApplyNetworkDeletion && ProcessDeletionUndo();
             if (undoClicked) ClearQueuedBrushDeletion();
             RefreshSpatialIndexIfNeeded();

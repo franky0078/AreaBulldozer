@@ -17,13 +17,18 @@ import {
     BindingKeys,
     brushRadius$,
     deletionUndoCount$,
+    deletionUndoSteps$,
     lastDeletionWithoutUndo$,
     lastUndoRestored$,
     lastUndoSkipped$,
     lineWidth$,
     polylineRounding$,
     selectionShape$,
+    showStatusHidden$,
+    showStatusSelected$,
+    showStatusUndo$,
     squareRotationDegrees$,
+    undoPreviewHidden$,
     undoPreviewTotal$,
     undoPreviewWithoutUndo$,
     undoPreviewWithoutUndoKinds$,
@@ -35,6 +40,7 @@ const SHAPE_SQUARE = 1;
 const SHAPE_TRIANGLE = 2;
 const SHAPE_POLYLINE = 4;
 const MAIN_FILTER_COLUMNS = 8;
+const UNDO_MAX_STEPS = 5;
 
 // Bit positions follow SpatialCandidateKind in the tool.
 const UNDO_PREVIEW_KIND_LABELS = [
@@ -99,6 +105,11 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
     const lastDeletionWithoutUndo = useSafeValue("lastDeletionWithoutUndo$", lastDeletionWithoutUndo$, 0);
     const lastUndoRestored = useSafeValue("lastUndoRestored$", lastUndoRestored$, 0);
     const lastUndoSkipped = useSafeValue("lastUndoSkipped$", lastUndoSkipped$, 0);
+    const deletionUndoSteps = useSafeValue("deletionUndoSteps$", deletionUndoSteps$, 0);
+    const undoPreviewHidden = useSafeValue("undoPreviewHidden$", undoPreviewHidden$, 0);
+    const showStatusSelected = useSafeValue("showStatusSelected$", showStatusSelected$, true);
+    const showStatusUndo = useSafeValue("showStatusUndo$", showStatusUndo$, true);
+    const showStatusHidden = useSafeValue("showStatusHidden$", showStatusHidden$, true);
     const brushRadius = useSafeValue("brushRadius$", brushRadius$, 30);
     const selectionShape = useSafeValue("selectionShape$", selectionShape$, SHAPE_CIRCLE);
     const freeAreaPolygon = useSafeValue("freeAreaPolygon$", freeAreaPolygon$, false);
@@ -114,18 +125,22 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
             .map(([key, fallback]) => text(key, fallback))
             .join(" · ");
 
-    let selectionPreview = "";
-    if (undoPreviewTotal > 0) {
-        selectionPreview = undoPreviewWithoutUndo > 0
-            ? text("UndoPreview", "{total} selected · {withoutUndo} without undo")
-                .replace("{total}", String(undoPreviewTotal))
-                .replace("{withoutUndo}", String(undoPreviewWithoutUndo))
-            : text("UndoPreviewSelection", "{total} selected")
-                .replace("{total}", String(undoPreviewTotal));
-    }
+    // Each part can be switched off in the options window.
+    const showPreviewWithoutUndo = showStatusUndo && undoPreviewWithoutUndo > 0;
+    const selectionPreview = undoPreviewTotal === 0 ? "" : [
+        showStatusSelected
+            ? text("UndoPreviewSelection", "{total} selected").replace("{total}", String(undoPreviewTotal))
+            : "",
+        showPreviewWithoutUndo
+            ? text("UndoPreviewWithoutUndo", "{count} without undo").replace("{count}", String(undoPreviewWithoutUndo))
+            : "",
+        showStatusHidden && undoPreviewHidden > 0
+            ? text("UndoPreviewHidden", "{count} hidden").replace("{count}", String(undoPreviewHidden))
+            : "",
+    ].filter(Boolean).join(" · ");
 
     let undoResult = "";
-    if (lastUndoRestored > 0 || lastUndoSkipped > 0) {
+    if (showStatusUndo && (lastUndoRestored > 0 || lastUndoSkipped > 0)) {
         undoResult = lastUndoSkipped > 0
             ? text("UndoResult", "Undo: {restored} restored · {skipped} skipped")
                 .replace("{restored}", String(lastUndoRestored))
@@ -134,14 +149,14 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
                 .replace("{restored}", String(lastUndoRestored));
     }
 
-    const deletionStatus = lastDeletionWithoutUndo > 0
+    const deletionStatus = showStatusUndo && lastDeletionWithoutUndo > 0
         ? text("DeletedWithoutUndo", "Deleted without undo: {count}")
             .replace("{count}", String(lastDeletionWithoutUndo))
         : "";
     // The live selection count wins; the last deletion result shows when nothing is selected.
     const selectionStatus = selectionPreview || deletionStatus;
-    const selectionStatusWarning = selectionPreview ? undoPreviewWithoutUndo > 0 : lastDeletionWithoutUndo > 0;
-    const selectionDetails = [selectionPreview ? deletionStatus : "", unsupportedKinds]
+    const selectionStatusWarning = selectionPreview ? showPreviewWithoutUndo : deletionStatus !== "";
+    const selectionDetails = [selectionPreview ? deletionStatus : "", showPreviewWithoutUndo ? unsupportedKinds : ""]
         .filter(Boolean)
         .join(" · ");
 
@@ -265,10 +280,18 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
                             icon="undo"
                             disabled={deletionUndoCount === 0}
                             tooltipTitle={text("UndoDeletion", "Undo last deletion")}
-                            tooltipText={text(
-                                "UndoDeletionTooltip",
-                                "Undoes the last bulldoze action ({count}). Buildings are rebuilt. Passenger cars and their trailers are restored where possible. Roads, pedestrian paths and railway tracks are restored with their connections."
-                            ).replace("{count}", String(deletionUndoCount))}
+                            tooltipText={[
+                                text(
+                                    "UndoDeletionTooltip",
+                                    "Undoes the last bulldoze action ({count}). Buildings are rebuilt. Passenger cars and their trailers are restored where possible. Roads, pedestrian paths and railway tracks are restored with their connections."
+                                ).replace("{count}", String(deletionUndoCount)),
+                                text(
+                                    "UndoDeletionSteps",
+                                    "Steps available: {steps} of {max}. Changing a filter clears the undo history."
+                                )
+                                    .replace("{steps}", String(deletionUndoSteps))
+                                    .replace("{max}", String(UNDO_MAX_STEPS)),
+                            ].join(" ")}
                             onSelect={() => trigger(mod.id, BindingKeys.undoDeletion)}
                         />
                         <div className={styles.selectionShapes}>

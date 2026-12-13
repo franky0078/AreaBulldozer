@@ -41,7 +41,7 @@ The freeform area allows you to create custom deletion zones of almost any shape
 - Color editor options for customizing selection shapes and preview
 - Configurable keyboard shortcut
 - All ingame languages are supported. The interface follows the game's language setting
-- Undo: Restore supported objects removed in the last bulldoze action.
+- Undo: Restore supported objects removed in the last 5 bulldoze actions.
 - Optional Filter profiles for saving and loading object filter combinations
 - Ingame UI options panel
 - Asset list protect mode: switch between "Delete only these" and "Protect these". In protect mode, listed assets are never deleted while all other objects follow the active filters.
@@ -171,7 +171,7 @@ When reporting a problem, please include:
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-area-bulldozer-area-deletion-tool-with-object-filters.1937211/" />
 
 	<!-- Mod version -->
-	<ModVersion Value="2.4.5" />
+	<ModVersion Value="2.5.0" />
 
 	<!--
 	Recommended game version.
@@ -201,9 +201,10 @@ When reporting a problem, please include:
 
 	<ChangeLog>Latest changes
 
-- fixed missing assets hidden under buildings were counted in the selection but not deleted
-- added selected objects hidden by the game are now outlined with a rotated rectangle in the selection color, so they are visible in the preview.
-- added new "Only hidden vegetation" button in the vegetation section. Available when Anarchy is on</ChangeLog>
+- added undo now goes back up to 5 deletion steps. Changing a filter clears the undo history.
+- added the status line shows how many selected objects are hidden. Selected count, undo info and hidden count can each be switched on or off in the options window.
+- added "Missing assets" row with a button that deletes all missing assets in the city, hidden ones included (click twice to confirm).
+- changed filter profiles can store additional filters. Profiles stay readable by older versions.</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AreaBulldozer" />

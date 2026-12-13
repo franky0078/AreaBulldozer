@@ -238,6 +238,16 @@ namespace AreaBulldozer
         [SettingsUISection(kSection, kToolGroup)]
         public int SelectionLineThickness { get; set; }
 
+        // Status line parts; set in the tool's options window.
+        [SettingsUIHidden]
+        public bool ShowStatusSelected { get; set; } = true;
+
+        [SettingsUIHidden]
+        public bool ShowStatusUndo { get; set; } = true;
+
+        [SettingsUIHidden]
+        public bool ShowStatusHidden { get; set; } = true;
+
         internal const int UIScaleMin = 75;
         internal const int UIScaleMax = 150;
         internal const int UIScaleStep = 5;
@@ -438,6 +448,9 @@ namespace AreaBulldozer
             PolylineRounding = 50;
 
             SelectionLineThickness = 65;
+            ShowStatusSelected = true;
+            ShowStatusUndo = true;
+            ShowStatusHidden = true;
 
             UIScale = 100;
             UseCompactToolPanel = false;

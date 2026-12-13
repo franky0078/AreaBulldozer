@@ -78,7 +78,7 @@ export function IconToolButton({
             style={buttonStyle}
             aria-label={tooltipTitle}
             aria-pressed={selected}
-            disabled={disabled}
+            aria-disabled={disabled}
             onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
@@ -186,6 +186,23 @@ interface StepperProps {
     tooltipText?: string;
     onDecrease: () => void;
     onIncrease: () => void;
+}
+
+// Read-only value box in the style of the stepper field.
+export function ValueField({ value }: { value: string }) {
+    const { scale, compact } = React.useContext(ToolPanelContext);
+    const fontSize = compact ? 11 : 12;
+    const style: React.CSSProperties = {
+        minWidth: `${(84 * scale).toFixed(1)}rem`,
+        height: `${iconButtonSize(compact, scale).toFixed(1)}rem`,
+        fontSize: `${(fontSize * scale).toFixed(1)}rem`,
+    };
+
+    return (
+        <div className={[styles.valueFieldWide, styles.valueField].join(" ")} style={style}>
+            {value}
+        </div>
+    );
 }
 
 export function Stepper({
