@@ -172,7 +172,7 @@ When reporting a problem, please include:
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-area-bulldozer-area-deletion-tool-with-object-filters.1937211/" />
 
 	<!-- Mod version -->
-	<ModVersion Value="2.6.1" />
+	<ModVersion Value="2.6.2" />
 
 	<!--
 	Recommended game version.
@@ -200,9 +200,11 @@ When reporting a problem, please include:
 	Modern Architecture
 	-->
 
-	<ChangeLog>2.6.0
+	<ChangeLog>Latest changes:
 
-- fixed an issue and ctd for large deletions.</ChangeLog>
+- fixed large deletions stopping halfway when the game kept a single object.
+- fixed a possible crash when deleting buildings and roads together in smaller selections.
+- batch sizes now adapt to your frame rate, which helps most in large cities.</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AreaBulldozer" />

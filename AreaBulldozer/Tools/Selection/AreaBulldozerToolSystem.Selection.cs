@@ -761,7 +761,10 @@ namespace AreaBulldozer.Tools
 
             int directLimit = entitiesToDelete.Count == vegetationCount + generalPropCount
                 ? kVegetationAndPropDirectLimit : kDirectDeletionLimit;
-            bool useBatches = entitiesToDelete.Count > directLimit;
+            // Never remove buildings and networks in the same frame; a crash followed such a selection.
+            bool useBatches = entitiesToDelete.Count > directLimit ||
+                buildingCount > kBuildingBatchSize || networkEdgesToDelete.Count > kNetworkBatchSize ||
+                (buildingCount > 0 && (networkEdgesToDelete.Count > 0 || markerNetworkCount > 0));
 
             if (Mod.DiagnosticLoggingEnabled)
             {

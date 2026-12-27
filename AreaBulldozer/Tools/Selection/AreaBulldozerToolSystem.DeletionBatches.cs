@@ -4,6 +4,7 @@ using Game.Objects;
 using Game.Vehicles;
 using System.Collections.Generic;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace AreaBulldozer.Tools
 {
@@ -13,9 +14,12 @@ namespace AreaBulldozer.Tools
         private const int kVegetationAndPropDirectLimit = 800;
         private const int kVehicleBatchSize = 384;
         private const int kBuildingBatchSize = 96;
-        private const int kNetworkBatchSize = 64;
+        private const int kNetworkBatchSize = 128;
+        private const int kOwnedPartBatchSize = 64;
+        private const int kMaxLightBatchGrowth = 2;
         private const float kSlowDeletionBatchSeconds = 0.10f;
-        private const float kSlowNetworkBatchSeconds = 0.16f;
+        private const float kSlowBuildingBatchSeconds = 0.20f;
+        private const float kSlowNetworkBatchSeconds = 0.25f;
 
         private enum DeletePhase { Vehicles, Vegetation, Objects, Lanes, Buildings, OwnedEdges, Networks, Done }
 
@@ -35,8 +39,10 @@ namespace AreaBulldozer.Tools
             public int SizeReduction;
             public int Submitted;
             public int Number;
+            public int Kept;
             public readonly float StartedAt = UnityEngine.Time.unscaledTime;
             public float StartTime;
+            public readonly float BaseFrame = math.min(UnityEngine.Time.unscaledDeltaTime, 0.1f);
         }
 
         private DeletionBatches m_DeletionBatches;
@@ -87,7 +93,8 @@ namespace AreaBulldozer.Tools
             DeletePhase.Vehicles => kVehicleBatchSize,
             DeletePhase.Vegetation => kVegetationAndPropDirectLimit,
             DeletePhase.Buildings => kBuildingBatchSize,
-            DeletePhase.Networks or DeletePhase.OwnedEdges or DeletePhase.Lanes => kNetworkBatchSize,
+            DeletePhase.Networks => kNetworkBatchSize,
+            DeletePhase.OwnedEdges or DeletePhase.Lanes => kOwnedPartBatchSize,
             _ => kDirectDeletionLimit
         };
 
@@ -96,6 +103,36 @@ namespace AreaBulldozer.Tools
             // Balance the remaining work instead of leaving a nearly empty last batch.
             int batches = 1 + (remaining - 1) / limit;
             return 1 + (remaining - 1) / batches;
+        }
+
+        private void AddBatchTarget(DeletionBatches plan, Entity entity, bool network)
+        {
+            if (!CanSubmitTarget(entity, plan.Targets[entity], in plan.Filters, network, plan.Phase == DeletePhase.Lanes)) return;
+            if (plan.Phase == DeletePhase.Vehicles &&
+                !AddVehicleLayout(entity, plan.Remaining, plan.Targets, plan.Batch)) return;
+            plan.Batch.Add(entity);
+        }
+
+        // Vehicles, plants and props share one frame; a negative reduction means a larger batch.
+        private void FillLightBatch(DeletionBatches plan)
+        {
+            float budget = plan.SizeReduction > 0 ? 1f / (1 << plan.SizeReduction) : 1 << -plan.SizeReduction;
+            while (true)
+            {
+                List<Entity> targets = plan.Groups[(int)plan.Phase];
+                if (targets != null)
+                {
+                    int limit = DeletionBatchLimit(plan.Phase);
+                    int count = math.min(targets.Count - plan.Cursor, (int)math.ceil(budget * limit));
+                    for (int end = plan.Cursor + count; plan.Cursor < end; plan.Cursor++)
+                        AddBatchTarget(plan, targets[plan.Cursor], network: false);
+                    budget -= count / (float)limit;
+                }
+
+                if (budget <= 0f || plan.Phase == DeletePhase.Objects) return;
+                plan.Phase++;
+                plan.Cursor = 0;
+            }
         }
 
         private bool CanSubmitTarget(Entity entity, in SpatialCandidate target, in FilterSnapshot filters,
@@ -160,22 +197,44 @@ namespace AreaBulldozer.Tools
             if (acknowledged)
             {
                 if (m_PendingRoadDefinitionOriginals.Count != 0) return;
+                float elapsed = UnityEngine.Time.unscaledTime - plan.StartTime;
+                List<Entity> kept = null;
                 foreach (Entity entity in plan.Batch)
                 {
-                    if (!EntityManager.Exists(entity) || EntityManager.HasComponent<Deleted>(entity)) continue;
-                    if (UnityEngine.Time.unscaledTime - plan.StartTime >= 5f)
+                    if (EntityManager.Exists(entity) && !EntityManager.HasComponent<Deleted>(entity))
+                        (kept ??= new()).Add(entity);
+                }
+
+                if (kept != null)
+                {
+                    bool networkBatch = plan.Phase >= DeletePhase.OwnedEdges;
+                    if (elapsed < (networkBatch ? 5f : math.max(0.25f, plan.BaseFrame * 4f))) return;
+                    if (networkBatch)
                     {
                         SafeLogWarn($"Area Bulldozer: {plan.Phase} batch {plan.Number} did not finish, stopping deletion.");
                         FinishDeletionBatches("timeout");
+                        return;
                     }
-                    return;
+
+                    // The game can restore single parts; skip them instead of leaving half of the selection.
+                    plan.Kept += kept.Count;
+                    if (Mod.DiagnosticLoggingEnabled) LogKeptObjects(kept);
                 }
 
-                float elapsed = UnityEngine.Time.unscaledTime - plan.StartTime;
-                float threshold = plan.Phase == DeletePhase.Networks ? kSlowNetworkBatchSeconds : kSlowDeletionBatchSeconds;
-                slow = elapsed >= threshold;
-                if (slow && plan.SizeReduction < 2) plan.SizeReduction++;
-                else if (elapsed < threshold * 0.5f && plan.SizeReduction > 0) plan.SizeReduction--;
+                // Scale with the normal frame time so a low frame rate alone does not count as slow.
+                float threshold = plan.Phase switch
+                {
+                    DeletePhase.Networks => math.max(kSlowNetworkBatchSeconds, plan.BaseFrame * 6f),
+                    DeletePhase.Buildings => math.max(kSlowBuildingBatchSeconds, plan.BaseFrame * 3f),
+                    _ => math.max(kSlowDeletionBatchSeconds, plan.BaseFrame * 2f)
+                };
+                slow = kept == null && elapsed >= threshold;
+                int minReduction = plan.Phase <= DeletePhase.Objects ? -kMaxLightBatchGrowth : 0;
+                // Every building batch has a high fixed cost, so halve it only once.
+                int maxReduction = plan.Phase == DeletePhase.Buildings ? 1 : 2;
+                if (slow && plan.SizeReduction < maxReduction) plan.SizeReduction++;
+                else if (elapsed < math.max(threshold * 0.5f, plan.BaseFrame * 1.5f) && plan.SizeReduction > minReduction)
+                    plan.SizeReduction--;
 
                 if (Mod.DiagnosticLoggingEnabled)
                     SafeLogInfo($"[Delete] {plan.Phase} #{plan.Number} acknowledged, {plan.Remaining.Count} remaining, " +
@@ -190,7 +249,7 @@ namespace AreaBulldozer.Tools
                 if (group != null && plan.Cursor < group.Count) break;
                 plan.Phase++;
                 plan.Cursor = 0;
-                plan.SizeReduction = 0;
+                if (plan.Phase > DeletePhase.Objects) plan.SizeReduction = 0;
             }
             if (plan.Phase == DeletePhase.Done || plan.Remaining.Count == 0)
             {
@@ -198,8 +257,10 @@ namespace AreaBulldozer.Tools
                 return;
             }
 
-            if (acknowledged && (slow || plan.Phase != previousPhase ||
-                plan.Phase is DeletePhase.Lanes or DeletePhase.OwnedEdges or DeletePhase.Networks))
+            // Light batches follow each other directly; buildings and networks keep a settling frame.
+            bool phaseChanged = plan.Phase != previousPhase;
+            if (acknowledged && (slow || (phaseChanged && plan.Phase > DeletePhase.Lanes) ||
+                (!phaseChanged && plan.Phase is DeletePhase.Lanes or DeletePhase.OwnedEdges or DeletePhase.Networks)))
                 return;
 
             if (plan.Phase == DeletePhase.Networks && plan.Cursor > 0)
@@ -218,28 +279,20 @@ namespace AreaBulldozer.Tools
             }
             else if (!CanApplyNetworkDeletion) return;
 
+            long submitStart = Mod.DiagnosticLoggingEnabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             EntityManager.CompleteAllTrackedJobs();
-            List<Entity> targets = plan.Groups[(int)plan.Phase];
+            DeletePhase firstPhase = plan.Phase;
             bool network = plan.Phase == DeletePhase.Networks || plan.Phase == DeletePhase.OwnedEdges;
-            // Start large building selections conservatively until the first response.
-            if (plan.Phase == DeletePhase.Buildings && plan.Cursor == 0 && targets.Count > kBuildingBatchSize)
-                plan.SizeReduction = 1;
-            int limit = DeletionBatchLimit(plan.Phase) >> plan.SizeReduction;
-            int end = plan.Cursor + DeletionBatchSize(targets.Count - plan.Cursor, limit);
-            for (; plan.Cursor < end && plan.Batch.Count < limit; plan.Cursor++)
+            if (plan.Phase <= DeletePhase.Objects) FillLightBatch(plan);
+            else
             {
-                Entity entity = targets[plan.Cursor];
-                if (!CanSubmitTarget(entity, plan.Targets[entity], in plan.Filters, network, plan.Phase == DeletePhase.Lanes))
-                    continue;
-                if (plan.Phase == DeletePhase.Vehicles &&
-                    !AddVehicleLayout(entity, plan.Remaining, plan.Targets, plan.Batch)) continue;
-                plan.Batch.Add(entity);
+                List<Entity> targets = plan.Groups[(int)plan.Phase];
+                int limit = DeletionBatchLimit(plan.Phase) >> plan.SizeReduction;
+                int end = plan.Cursor + DeletionBatchSize(targets.Count - plan.Cursor, limit);
+                for (; plan.Cursor < end; plan.Cursor++) AddBatchTarget(plan, targets[plan.Cursor], network);
             }
             if (plan.Batch.Count == 0) return;
 
-            if (Mod.DiagnosticLoggingEnabled)
-                SafeLogInfo($"[Delete] {plan.Phase} #{plan.Number + 1} submitting {plan.Batch.Count}, " +
-                    $"position {plan.Cursor}/{targets.Count}, limit={limit}.");
             if (plan.Number == 0) BeginDeletionUndoStep();
             if (plan.Phase == DeletePhase.Networks && plan.TransitEdges.Count > 0)
             {
@@ -255,6 +308,27 @@ namespace AreaBulldozer.Tools
             plan.StartTime = UnityEngine.Time.unscaledTime;
             plan.Submitted += result.Total;
             plan.Remaining.ExceptWith(plan.Batch);
+
+            if (Mod.DiagnosticLoggingEnabled)
+            {
+                double submitMs = (System.Diagnostics.Stopwatch.GetTimestamp() - submitStart) * 1000d /
+                    System.Diagnostics.Stopwatch.Frequency;
+                string phases = firstPhase == plan.Phase ? $"{firstPhase}" : $"{firstPhase}-{plan.Phase}";
+                SafeLogInfo($"[Delete] {phases} #{plan.Number} submitted {plan.Batch.Count}, " +
+                    $"position {plan.Cursor}/{plan.Groups[(int)plan.Phase]?.Count ?? 0}, sizeStep={-plan.SizeReduction}, submitMs={submitMs:0.0}.");
+            }
+        }
+
+        private void LogKeptObjects(List<Entity> kept)
+        {
+            var text = new System.Text.StringBuilder($"[Delete] {kept.Count} object(s) kept by the game, skipped:");
+            for (int i = 0; i < kept.Count && i < 10; i++)
+            {
+                Entity owner = EntityManager.HasComponent<Owner>(kept[i])
+                    ? EntityManager.GetComponentData<Owner>(kept[i]).m_Owner : Entity.Null;
+                text.Append($"\n  {DescribeUndoEntity(kept[i])}, owner: {(owner == Entity.Null ? "none" : DescribeUndoEntity(owner))}");
+            }
+            SafeLogInfo(text.ToString());
         }
 
         private void FinishDeletionBatches(string reason)
@@ -282,7 +356,7 @@ namespace AreaBulldozer.Tools
                         if (!EntityManager.Exists(entity) || EntityManager.HasComponent<Deleted>(entity)) alreadyRemoved++;
                 }
                 SafeLogInfo($"[Delete] {reason ?? "complete"}, batches={plan.Number}, submitted={plan.Submitted}, " +
-                    $"not submitted={plan.Remaining.Count}, elapsedMs={(UnityEngine.Time.unscaledTime - plan.StartedAt) * 1000f:0}" +
+                    $"not submitted={plan.Remaining.Count}, kept by game={plan.Kept}, elapsedMs={(UnityEngine.Time.unscaledTime - plan.StartedAt) * 1000f:0}" +
                     (reason == null ? $", already removed={alreadyRemoved}." : "."));
             }
         }
