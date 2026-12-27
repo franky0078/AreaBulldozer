@@ -20,6 +20,7 @@ import { BulldozerIcon } from "./AreaBulldozerIcons";
 import styles from "./VanillaBulldozerLauncher.module.scss";
 import { useSafeValue } from "./useSafeValue";
 import { VanillaComponentResolver } from "./VanillaComponentResolver";
+import { withChildren } from "./withChildren";
 
 
 const UI_PREFIX = "AreaBulldozer.UI.";
@@ -180,7 +181,7 @@ export const VanillaBulldozerLauncher: ModuleRegistryExtend = (Component: any) =
             : button;
 
         const launcherSection = (
-            <Section title={title}>
+            <Section key="area-bulldozer-launcher" title={title}>
                 {launcherButton}
             </Section>
         );
@@ -193,19 +194,12 @@ export const VanillaBulldozerLauncher: ModuleRegistryExtend = (Component: any) =
                             resolver.mouseToolOptionsTheme?.mouseToolOptions
                         }
                     >
-                        {launcherSection}
+                        {[launcherSection]}
                     </div>
                 );
             }
 
-            return React.cloneElement(
-                result,
-                {},
-                ...React.Children.toArray(
-                    result.props?.children
-                ),
-                launcherSection
-            );
+            return withChildren(result, [], [launcherSection]);
         }
         catch (error) {
             console.error(

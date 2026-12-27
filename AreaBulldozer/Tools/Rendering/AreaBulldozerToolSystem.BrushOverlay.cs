@@ -75,6 +75,7 @@ namespace AreaBulldozer.Tools
                 new()
                 {
                     OverlayBuffer = overlayBuffer,
+                    HideBrush = ReviewingArea || !HasValidPosition || m_IsPointerOverUI,
                     Position = CurrentPosition,
                     Radius = CurrentRadius,
                     LineHalfWidth = CurrentLineHalfWidth,
@@ -490,6 +491,7 @@ namespace AreaBulldozer.Tools
             public NativeArray<float3>
                 HiddenSelectionMarkers;
 
+            public bool HideBrush;
             public bool CurvedPolyline;
             public bool FreeAreaPolygon;
 
@@ -532,6 +534,7 @@ namespace AreaBulldozer.Tools
                     surfaceOutlineColor,
                     lineWidth);
 
+                if (HideBrush) return;
                 switch ((AreaBulldozerSelectionShape)SelectionShape)
                 {
                     case AreaBulldozerSelectionShape.Square:

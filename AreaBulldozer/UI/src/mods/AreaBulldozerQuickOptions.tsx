@@ -8,6 +8,7 @@ import {
     deleteBuildingSubObjects$,
     deleteNetworkSubObjects$,
     largeSelectionThreshold$,
+    undoLimit$,
     markerBackgroundDarkness$,
     protectAssetVegetation$,
     protectOwnedObjects$,
@@ -40,6 +41,7 @@ const LINE_THICKNESS_STEP = 5;
 
 type StepperKey =
     | typeof BindingKeys.setUIScale
+    | typeof BindingKeys.setUndoLimit
     | typeof BindingKeys.setLargeSelectionThreshold
     | typeof BindingKeys.setMarkerBackgroundDarkness
     | typeof BindingKeys.setSelectionLineThickness;
@@ -59,6 +61,7 @@ export function AreaBulldozerQuickOptions({ text, dragging, onDragStart }: Quick
     const protectVegetation = useSafeValue("protectAssetVegetation$", protectAssetVegetation$, true);
     const includeNetwork = useSafeValue("deleteNetworkSubObjects$", deleteNetworkSubObjects$, false);
     const protectOwned = useSafeValue("protectOwnedObjects$", protectOwnedObjects$, true);
+    const undoLimit = useSafeValue("undoLimit$", undoLimit$, 5);
     const threshold = useSafeValue("largeSelectionThreshold$", largeSelectionThreshold$, 250);
     const darkness = useSafeValue("markerBackgroundDarkness$", markerBackgroundDarkness$, 40);
     const lineThickness = useSafeValue("selectionLineThickness$", selectionLineThickness$, 65);
@@ -297,6 +300,12 @@ export function AreaBulldozerQuickOptions({ text, dragging, onDragStart }: Quick
                     </React.Fragment>
                 ))}
 
+                {renderStepper(
+                    BindingKeys.setUndoLimit,
+                    text("UndoLimit", "Undo steps"),
+                    undoLimit, 1, 50, 1, "",
+                    text("UndoLimitHint", "Keep 1–50 deletion steps. Default 5. Lowering the limit discards the oldest steps.")
+                )}
                 {renderStepper(
                     BindingKeys.setLargeSelectionThreshold,
                     thresholdLabel,

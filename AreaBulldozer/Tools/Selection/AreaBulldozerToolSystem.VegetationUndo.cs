@@ -37,6 +37,13 @@ namespace AreaBulldozer.Tools
         {
             ClearCurrentDeletionUndo();
             m_DeletionUndoHistory.Clear();
+            if (m_VegetationUndo.Capacity >= 4096) m_VegetationUndo.Capacity = 0;
+            if (m_DecorationUndo.Capacity >= 4096) m_DecorationUndo.Capacity = 0;
+            if (m_CarUndo.Capacity >= 4096) m_CarUndo.Capacity = 0;
+            if (m_BuildingUndo.Capacity >= 4096) m_BuildingUndo.Capacity = 0;
+            if (m_SurfaceUndo.Capacity >= 4096) m_SurfaceUndo.Capacity = 0;
+            if (m_NetworkUndo.Capacity >= 4096) m_NetworkUndo.Capacity = 0;
+            if (m_SubElementLaneUndo.Capacity >= 4096) m_SubElementLaneUndo.Capacity = 0;
             m_HasDeletionUndoFilters = false;
         }
 

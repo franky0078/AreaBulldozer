@@ -19,6 +19,7 @@ interface IconToolButtonProps {
     icon: AreaBulldozerIconType;
     selected?: boolean;
     disabled?: boolean;
+    faded?: boolean;
     marker?: boolean;
     tooltipTitle: string;
     tooltipText?: string;
@@ -37,6 +38,7 @@ export function IconToolButton({
     icon,
     selected = false,
     disabled = false,
+    faded = false,
     marker = false,
     tooltipTitle,
     tooltipText,
@@ -67,6 +69,7 @@ export function IconToolButton({
                 : styles.iconButtonSelected
             : "",
         disabled ? styles.iconButtonDisabled : "",
+        disabled && faded ? styles.iconButtonFaded : "",
     ]
         .filter(Boolean)
         .join(" ");

@@ -183,7 +183,7 @@ namespace AreaBulldozer.Tools
                 return false;
             }
 
-            if (UsePolylineBrush)
+            if (!ReviewingArea && UsePolylineBrush)
             {
                 if (!PolylineConfirmationGeometryMatches())
                 {
@@ -194,7 +194,7 @@ namespace AreaBulldozer.Tools
                     return false;
                 }
             }
-            else
+            else if (!ReviewingArea)
             {
                 float2 currentPosition =
                     new float2(

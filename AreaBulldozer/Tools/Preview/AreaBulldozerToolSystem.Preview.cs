@@ -210,7 +210,7 @@ namespace AreaBulldozer.Tools
                 CurrentSelectionCenter;
 
             List<SpatialCandidate> candidates =
-                GetSpatialCandidates(
+                ShowingCombinedTargets ? ReviewedCandidates() : GetSpatialCandidates(
                     selectionCenter,
                     CurrentSpatialQueryRadius);
 
@@ -427,7 +427,7 @@ namespace AreaBulldozer.Tools
                         continue;
                     }
 
-                    if (EntityManager.HasBuffer<Game.Vehicles.LayoutElement>(entity))
+                    if (!m_CapturingArea && EntityManager.HasBuffer<Game.Vehicles.LayoutElement>(entity))
                     {
                         var layout = EntityManager.GetBuffer<Game.Vehicles.LayoutElement>(entity, true);
                         for (int i = 0; i < layout.Length; i++)
@@ -447,6 +447,7 @@ namespace AreaBulldozer.Tools
                     m_PreviewUndoTargets.Add(entity, candidate);
                 }
 
+                if (m_CapturingArea) continue;
                 if (candidate.IsBuilding)
                 {
                     AddBuildingPreviewHierarchy(entity);
@@ -481,6 +482,15 @@ namespace AreaBulldozer.Tools
             AddUtilityNodePreviews();
             m_PreviewUtilityEdges.Clear();
 
+            if (m_CapturingArea)
+            {
+                CombinePreviewTargets();
+                m_PreviewUndoTargets.Clear();
+                selectedBuildings.Clear();
+                m_PreviewSegmentEntities.Clear();
+                PerfTrace.End(PerfTrace.PreviewUpdate, previewStart, m_CombinedTargets.Count);
+                return;
+            }
             UpdateUndoPreviewCounts();
             int previewCount = m_NextHighlightedEntities.Count;
             ApplyPreviewHighlightDiff();

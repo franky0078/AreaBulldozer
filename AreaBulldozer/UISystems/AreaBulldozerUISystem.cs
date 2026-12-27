@@ -97,6 +97,14 @@ namespace AreaBulldozer.UISystems
                     () => m_Tool != null && m_Tool.IsToolActive));
 
             AddUpdateBinding(new GetterValueBinding<int>(group,
+                "undoLimit", () => AreaBulldozerToolSystem.UndoLimit));
+            AddUpdateBinding(new GetterValueBinding<int>(group,
+                "areaOperation", () => m_Tool?.AreaOperation ?? 0));
+            AddUpdateBinding(new GetterValueBinding<int>(group,
+                "areaTargetCount", () => m_Tool?.AreaTargetCount ?? 0));
+            AddUpdateBinding(new GetterValueBinding<bool>(group,
+                "areaConfirmation", () => m_Tool?.AreaConfirmation ?? false));
+            AddUpdateBinding(new GetterValueBinding<int>(group,
                 AreaBulldozerUIBindingConstants.DeletionUndoCount,
                 () => m_Tool?.DeletionUndoCount ?? 0));
             AddUpdateBinding(new GetterValueBinding<int>(group,
@@ -422,6 +430,9 @@ namespace AreaBulldozer.UISystems
             string group =
                 AreaBulldozerUIBindingConstants.ModId;
 
+            AddBinding(new TriggerBinding<int>(group, "setUndoLimit",
+                value => ChangeSetting(setting => setting.UndoLimit = math.clamp(value, 1, 50))));
+            AddBinding(new TriggerBinding<int>(group, "setAreaOperation", value => m_Tool?.SetAreaOperation(value)));
             AddBinding(new TriggerBinding(group,
                 AreaBulldozerUIBindingConstants.UndoDeletion,
                 () => m_Tool?.RequestDeletionUndo()));

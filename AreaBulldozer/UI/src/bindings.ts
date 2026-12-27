@@ -26,6 +26,7 @@ export const BindingKeys = {
     setDeleteMissingAssets: "setDeleteMissingAssets",
     setDeleteSubElements: "setDeleteSubElements",
     setDeleteTrees: "setDeleteTrees",
+    setUndoLimit: "setUndoLimit",
     undoDeletion: "undoDeletion",
     deleteAllMissingAssets: "deleteAllMissingAssets",
     setTreeAgeFilter: "setTreeAgeFilter",
@@ -106,7 +107,7 @@ export const lastUndoRestored$ = bindValue<number>(mod.id, "lastUndoRestored", 0
 
 export const lastUndoSkipped$ = bindValue<number>(mod.id, "lastUndoSkipped", 0);
 
-// Undo steps available (max. 5) and hidden objects in the current selection.
+export const undoLimit$ = bindValue<number>(mod.id, "undoLimit", 5);
 export const deletionUndoSteps$ = bindValue<number>(mod.id, "deletionUndoSteps", 0);
 export const undoPreviewHidden$ = bindValue<number>(mod.id, "undoPreviewHidden", 0);
 

@@ -805,8 +805,28 @@ namespace AreaBulldozer.Tools
             return true;
         }
 
+        private struct SpatialRefreshPlan
+        {
+            public uint Version;
+            public ulong Network;
+            public ulong SubObjects;
+            public bool RebuildNetworks;
+            public bool RebuildSubObjects;
+        }
+
         private bool UpdateMainSpatialIndexIfChanged()
         {
+            return ApplySpatialRefresh(CheckSpatialRefresh());
+        }
+
+        private SpatialRefreshPlan CheckSpatialRefresh()
+        {
+            var plan = new SpatialRefreshPlan
+            {
+                Version = EntityManager.GlobalSystemVersion,
+                Network = m_SpatialNetworkFingerprint,
+                SubObjects = m_SpatialSubObjectFingerprint
+            };
             uint version = m_SpatialMainIndexVersion;
 
             bool networkSourcesChanged =
@@ -821,46 +841,23 @@ namespace AreaBulldozer.Tools
                 SpatialSubObjectsIndexed &&
                 QueryHasOrderChange(m_SubObjectOwnerQuery, version);
 
-            if (!networkSourcesChanged && !subObjectSourcesChanged)
-            {
-                return false;
-            }
-
             long checkStart = PerfTrace.Begin();
-
-            bool rebuildNetworks = false;
-            if (networkSourcesChanged)
-            {
-                ulong fingerprint = ComputeSpatialNetworkFingerprint();
-                if (fingerprint != m_SpatialNetworkFingerprint)
-                {
-                    m_SpatialNetworkFingerprint = fingerprint;
-                    rebuildNetworks = true;
-                }
-            }
-
-            bool rebuildSubObjects = false;
-            if (subObjectSourcesChanged)
-            {
-                ulong fingerprint = ComputeSpatialSubObjectFingerprint();
-                if (fingerprint != m_SpatialSubObjectFingerprint)
-                {
-                    m_SpatialSubObjectFingerprint = fingerprint;
-                    rebuildSubObjects = true;
-                }
-            }
-
-            if (rebuildSubObjects && m_SpatialSubElementsEnabled)
-            {
-                rebuildNetworks = true;
-            }
-
+            if (networkSourcesChanged) plan.Network = ComputeSpatialNetworkFingerprint();
+            if (subObjectSourcesChanged) plan.SubObjects = ComputeSpatialSubObjectFingerprint();
+            plan.RebuildSubObjects = plan.SubObjects != m_SpatialSubObjectFingerprint;
+            plan.RebuildNetworks = plan.Network != m_SpatialNetworkFingerprint ||
+                (plan.RebuildSubObjects && m_SpatialSubElementsEnabled);
             PerfTrace.End(PerfTrace.SpatialMainCheck, checkStart);
+            return plan;
+        }
 
-            m_SpatialMainIndexVersion = EntityManager.GlobalSystemVersion;
-
+        private bool ApplySpatialRefresh(SpatialRefreshPlan plan)
+        {
+            bool rebuildNetworks = plan.RebuildNetworks;
+            bool rebuildSubObjects = plan.RebuildSubObjects;
             if (!rebuildNetworks && !rebuildSubObjects)
             {
+                m_SpatialMainIndexVersion = plan.Version;
                 return false;
             }
 
@@ -876,6 +873,9 @@ namespace AreaBulldozer.Tools
                 RebuildSpatialNetworkPart();
             }
 
+            m_SpatialMainIndexVersion = plan.Version;
+            m_SpatialNetworkFingerprint = plan.Network;
+            m_SpatialSubObjectFingerprint = plan.SubObjects;
             PerfTrace.End(PerfTrace.SpatialMainRebuild, mainStart, m_SpatialIndexedObjectCount);
 
             if (Mod.DiagnosticLoggingEnabled)
@@ -918,6 +918,7 @@ namespace AreaBulldozer.Tools
                 return false;
             }
 
+            m_IdleLayer = -1;
             long syncStart = PerfTrace.Begin();
 
             int changedChunks = SyncSpatialLayers();

@@ -1,4 +1,6 @@
 using Game.Common;
+using Unity.Burst;
+using Unity.Jobs;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -30,35 +32,53 @@ namespace AreaBulldozer.Tools
         private ulong FingerprintOwnedSubElements()
         {
             m_OwnedSubElementCurveQuery.CompleteDependency();
+            EntityManager.CompleteDependencyBeforeRO<Game.Net.Edge>();
+            EntityManager.CompleteDependencyBeforeRO<Game.Net.Lane>();
             EntityManager.CompleteDependencyBeforeRO<Game.Objects.Transform>();
             EntityManager.CompleteDependencyBeforeRO<Game.Net.Curve>();
 
-            EntityTypeHandle entityHandle = GetEntityTypeHandle();
-            ComponentTypeHandle<Owner> ownerHandle = GetComponentTypeHandle<Owner>(true);
-            ComponentTypeHandle<Game.Prefabs.PrefabRef> prefabRefHandle =
-                GetComponentTypeHandle<Game.Prefabs.PrefabRef>(true);
-            ComponentTypeHandle<Game.Objects.Transform> transformHandle =
-                GetComponentTypeHandle<Game.Objects.Transform>(true);
-            ComponentTypeHandle<Game.Net.Curve> curveHandle =
-                GetComponentTypeHandle<Game.Net.Curve>(true);
-            ComponentTypeHandle<Game.Net.Lane> laneHandle =
-                GetComponentTypeHandle<Game.Net.Lane>(true);
-            ComponentTypeHandle<Game.Net.Edge> edgeHandle =
-                GetComponentTypeHandle<Game.Net.Edge>(true);
-
-            ulong sum = 0;
-            ulong count = 0;
-
-            using NativeArray<ArchetypeChunk> chunks =
-                m_OwnedSubElementCurveQuery.ToArchetypeChunkArray(Allocator.Temp);
-
-            for (int chunkIndex = 0; chunkIndex < chunks.Length; chunkIndex++)
+            using var chunks = m_OwnedSubElementCurveQuery.ToArchetypeChunkArray(Allocator.TempJob);
+            if (chunks.Length == 0) return MixFingerprint(0);
+            using var totals = new NativeArray<ulong>(chunks.Length, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var job = new FingerprintOwnedSubElementsJob
             {
+                chunks = chunks,
+                totals = totals,
+                entityHandle = GetEntityTypeHandle(),
+                ownerHandle = GetComponentTypeHandle<Owner>(true),
+                prefabRefHandle = GetComponentTypeHandle<Game.Prefabs.PrefabRef>(true),
+                transformHandle = GetComponentTypeHandle<Game.Objects.Transform>(true),
+                curveHandle = GetComponentTypeHandle<Game.Net.Curve>(true),
+                laneHandle = GetComponentTypeHandle<Game.Net.Lane>(true),
+                edgeHandle = GetComponentTypeHandle<Game.Net.Edge>(true),
+            };
+            if (chunks.Length < 16) job.Run(chunks.Length);
+            else job.Schedule(chunks.Length, 8).Complete();
+            return ReduceFingerprint(totals);
+        }
+
+        [BurstCompile]
+        private struct FingerprintOwnedSubElementsJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<ArchetypeChunk> chunks;
+            [WriteOnly] public NativeArray<ulong> totals;
+            [ReadOnly] public EntityTypeHandle entityHandle;
+            [ReadOnly] public ComponentTypeHandle<Owner> ownerHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Prefabs.PrefabRef> prefabRefHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Objects.Transform> transformHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Net.Curve> curveHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Net.Lane> laneHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Net.Edge> edgeHandle;
+
+            public void Execute(int chunkIndex)
+            {
+                ulong sum = 0;
                 ArchetypeChunk chunk = chunks[chunkIndex];
                 NativeArray<Entity> entities = chunk.GetNativeArray(entityHandle);
                 if (entities.Length == 0)
                 {
-                    continue;
+                    totals[chunkIndex] = 0;
+                    return;
                 }
 
                 NativeArray<Owner> owners = chunk.GetNativeArray(ref ownerHandle);
@@ -96,29 +116,40 @@ namespace AreaBulldozer.Tools
 
                     sum += hash;
                 }
-
-                count += (ulong)entities.Length;
+                totals[chunkIndex] = sum + (ulong)entities.Length;
             }
-
-            return MixFingerprint(sum + count);
         }
 
         private ulong ComputeSpatialSubObjectFingerprint()
         {
             m_SubObjectOwnerQuery.CompleteDependency();
 
-            EntityTypeHandle entityHandle = GetEntityTypeHandle();
-            BufferTypeHandle<Game.Objects.SubObject> subObjectHandle =
-                GetBufferTypeHandle<Game.Objects.SubObject>(true);
-
-            ulong sum = 0;
-            ulong count = 0;
-
-            using NativeArray<ArchetypeChunk> chunks =
-                m_SubObjectOwnerQuery.ToArchetypeChunkArray(Allocator.Temp);
-
-            for (int chunkIndex = 0; chunkIndex < chunks.Length; chunkIndex++)
+            using var chunks = m_SubObjectOwnerQuery.ToArchetypeChunkArray(Allocator.TempJob);
+            if (chunks.Length == 0) return MixFingerprint(0);
+            using var totals = new NativeArray<ulong>(chunks.Length, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var job = new ComputeSpatialSubObjectFingerprintJob
             {
+                chunks = chunks,
+                totals = totals,
+                entityHandle = GetEntityTypeHandle(),
+                subObjectHandle = GetBufferTypeHandle<Game.Objects.SubObject>(true),
+            };
+            if (chunks.Length < 16) job.Run(chunks.Length);
+            else job.Schedule(chunks.Length, 8).Complete();
+            return ReduceFingerprint(totals);
+        }
+
+        [BurstCompile]
+        private struct ComputeSpatialSubObjectFingerprintJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<ArchetypeChunk> chunks;
+            [WriteOnly] public NativeArray<ulong> totals;
+            [ReadOnly] public EntityTypeHandle entityHandle;
+            [ReadOnly] public BufferTypeHandle<Game.Objects.SubObject> subObjectHandle;
+
+            public void Execute(int chunkIndex)
+            {
+                ulong sum = 0;
                 ArchetypeChunk chunk = chunks[chunkIndex];
                 NativeArray<Entity> entities = chunk.GetNativeArray(entityHandle);
                 BufferAccessor<Game.Objects.SubObject> buffers =
@@ -136,11 +167,8 @@ namespace AreaBulldozer.Tools
 
                     sum += hash;
                 }
-
-                count += (ulong)entities.Length;
+                totals[chunkIndex] = sum + (ulong)entities.Length;
             }
-
-            return MixFingerprint(sum + count);
         }
 
         private ulong FingerprintNetworkEdges()
@@ -150,29 +178,56 @@ namespace AreaBulldozer.Tools
             EntityManager.CompleteDependencyBeforeRO<Game.Net.Curve>();
             EntityManager.CompleteDependencyBeforeRO<Owner>();
 
-            EntityTypeHandle entityHandle = GetEntityTypeHandle();
-            ComponentTypeHandle<Game.Prefabs.PrefabRef> prefabRefHandle =
-                GetComponentTypeHandle<Game.Prefabs.PrefabRef>(true);
-            ComponentTypeHandle<Game.Net.Edge> edgeHandle =
-                GetComponentTypeHandle<Game.Net.Edge>(true);
-            ComponentTypeHandle<Game.Net.Curve> curveHandle =
-                GetComponentTypeHandle<Game.Net.Curve>(true);
-            ComponentTypeHandle<Owner> ownerHandle =
-                GetComponentTypeHandle<Owner>(true);
-
-            ulong sum = 0;
-            ulong count = 0;
-
-            using NativeArray<ArchetypeChunk> chunks =
-                m_NetEdgeQuery.ToArchetypeChunkArray(Allocator.Temp);
-
-            for (int chunkIndex = 0; chunkIndex < chunks.Length; chunkIndex++)
+            EntityManager.CompleteDependencyBeforeRO<Overridden>();
+            EntityManager.CompleteDependencyBeforeRO<Game.Net.Road>();
+            EntityManager.CompleteDependencyBeforeRO<Game.Net.Marker>();
+            EntityManager.CompleteDependencyBeforeRO<Game.Tools.EditorContainer>();
+            using var chunks = m_NetEdgeQuery.ToArchetypeChunkArray(Allocator.TempJob);
+            if (chunks.Length == 0) return MixFingerprint(0);
+            using var totals = new NativeArray<ulong>(chunks.Length, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var job = new FingerprintNetworkEdgesJob
             {
+                chunks = chunks,
+                totals = totals,
+                entityHandle = GetEntityTypeHandle(),
+                prefabRefHandle = GetComponentTypeHandle<Game.Prefabs.PrefabRef>(true),
+                edgeHandle = GetComponentTypeHandle<Game.Net.Edge>(true),
+                curveHandle = GetComponentTypeHandle<Game.Net.Curve>(true),
+                ownerHandle = GetComponentTypeHandle<Owner>(true),
+                overriddenHandle = GetComponentTypeHandle<Overridden>(true),
+                roadHandle = GetComponentTypeHandle<Game.Net.Road>(true),
+                markerHandle = GetComponentTypeHandle<Game.Net.Marker>(true),
+                editorHandle = GetComponentTypeHandle<Game.Tools.EditorContainer>(true),
+            };
+            if (chunks.Length < 16) job.Run(chunks.Length);
+            else job.Schedule(chunks.Length, 8).Complete();
+            return ReduceFingerprint(totals);
+        }
+
+        [BurstCompile]
+        private struct FingerprintNetworkEdgesJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<ArchetypeChunk> chunks;
+            [WriteOnly] public NativeArray<ulong> totals;
+            [ReadOnly] public EntityTypeHandle entityHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Prefabs.PrefabRef> prefabRefHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Net.Edge> edgeHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Net.Curve> curveHandle;
+            [ReadOnly] public ComponentTypeHandle<Owner> ownerHandle;
+            [ReadOnly] public ComponentTypeHandle<Overridden> overriddenHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Net.Road> roadHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Net.Marker> markerHandle;
+            [ReadOnly] public ComponentTypeHandle<Game.Tools.EditorContainer> editorHandle;
+
+            public void Execute(int chunkIndex)
+            {
+                ulong sum = 0;
                 ArchetypeChunk chunk = chunks[chunkIndex];
                 NativeArray<Entity> entities = chunk.GetNativeArray(entityHandle);
                 if (entities.Length == 0)
                 {
-                    continue;
+                    totals[chunkIndex] = 0;
+                    return;
                 }
 
                 NativeArray<Game.Prefabs.PrefabRef> prefabRefs = chunk.GetNativeArray(ref prefabRefHandle);
@@ -188,7 +243,11 @@ namespace AreaBulldozer.Tools
                     ? chunk.GetNativeArray(ref ownerHandle)
                     : default;
 
-                ulong traits = GetNetworkFingerprintTraits(entities[0], hasCurve, hasOwner);
+                ulong traits = (hasCurve ? 1UL : 0UL) | (hasOwner ? 2UL : 0UL);
+                if (chunk.Has(ref overriddenHandle)) traits |= 4UL;
+                if (chunk.Has(ref roadHandle)) traits |= 8UL;
+                if (chunk.Has(ref markerHandle)) traits |= 16UL;
+                if (chunk.Has(ref editorHandle)) traits |= 32UL;
 
                 for (int index = 0; index < entities.Length; index++)
                 {
@@ -213,41 +272,47 @@ namespace AreaBulldozer.Tools
 
                     sum += hash;
                 }
-
-                count += (ulong)entities.Length;
+                totals[chunkIndex] = sum + (ulong)entities.Length;
             }
-
-            return MixFingerprint(sum + count);
         }
 
-        private ulong GetNetworkFingerprintTraits(Entity entity, bool hasCurve, bool hasOwner)
+        private static ulong ReduceFingerprint(NativeArray<ulong> totals)
         {
-            ulong traits = 0;
-            if (hasCurve) traits |= 1UL;
-            if (hasOwner) traits |= 2UL;
-            if (EntityManager.HasComponent<Overridden>(entity)) traits |= 4UL;
-            if (EntityManager.HasComponent<Game.Net.Road>(entity)) traits |= 8UL;
-            if (EntityManager.HasComponent<Game.Net.Marker>(entity)) traits |= 16UL;
-            if (EntityManager.HasComponent<Game.Tools.EditorContainer>(entity)) traits |= 32UL;
-            return traits;
+            ulong sum = 0;
+            for (int i = 0; i < totals.Length; i++) sum += totals[i];
+            return MixFingerprint(sum);
         }
 
         private ulong FingerprintSurfaceAreas()
         {
             m_SurfaceAreaQuery.CompleteDependency();
 
-            EntityTypeHandle entityHandle = GetEntityTypeHandle();
-            BufferTypeHandle<Game.Areas.Node> nodeHandle =
-                GetBufferTypeHandle<Game.Areas.Node>(true);
-
-            ulong sum = 0;
-            ulong count = 0;
-
-            using NativeArray<ArchetypeChunk> chunks =
-                m_SurfaceAreaQuery.ToArchetypeChunkArray(Allocator.Temp);
-
-            for (int chunkIndex = 0; chunkIndex < chunks.Length; chunkIndex++)
+            using var chunks = m_SurfaceAreaQuery.ToArchetypeChunkArray(Allocator.TempJob);
+            if (chunks.Length == 0) return MixFingerprint(0);
+            using var totals = new NativeArray<ulong>(chunks.Length, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var job = new FingerprintSurfaceAreasJob
             {
+                chunks = chunks,
+                totals = totals,
+                entityHandle = GetEntityTypeHandle(),
+                nodeHandle = GetBufferTypeHandle<Game.Areas.Node>(true),
+            };
+            if (chunks.Length < 16) job.Run(chunks.Length);
+            else job.Schedule(chunks.Length, 8).Complete();
+            return ReduceFingerprint(totals);
+        }
+
+        [BurstCompile]
+        private struct FingerprintSurfaceAreasJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<ArchetypeChunk> chunks;
+            [WriteOnly] public NativeArray<ulong> totals;
+            [ReadOnly] public EntityTypeHandle entityHandle;
+            [ReadOnly] public BufferTypeHandle<Game.Areas.Node> nodeHandle;
+
+            public void Execute(int chunkIndex)
+            {
+                ulong sum = 0;
                 ArchetypeChunk chunk = chunks[chunkIndex];
                 NativeArray<Entity> entities = chunk.GetNativeArray(entityHandle);
                 BufferAccessor<Game.Areas.Node> buffers = chunk.GetBufferAccessor(ref nodeHandle);
@@ -264,29 +329,40 @@ namespace AreaBulldozer.Tools
 
                     sum += hash;
                 }
-
-                count += (ulong)entities.Length;
+                totals[chunkIndex] = sum + (ulong)entities.Length;
             }
-
-            return MixFingerprint(sum + count);
         }
 
         private ulong FingerprintSubLaneOwners()
         {
             m_SubLaneOwnerQuery.CompleteDependency();
 
-            EntityTypeHandle entityHandle = GetEntityTypeHandle();
-            BufferTypeHandle<Game.Net.SubLane> subLaneHandle =
-                GetBufferTypeHandle<Game.Net.SubLane>(true);
-
-            ulong sum = 0;
-            ulong count = 0;
-
-            using NativeArray<ArchetypeChunk> chunks =
-                m_SubLaneOwnerQuery.ToArchetypeChunkArray(Allocator.Temp);
-
-            for (int chunkIndex = 0; chunkIndex < chunks.Length; chunkIndex++)
+            using var chunks = m_SubLaneOwnerQuery.ToArchetypeChunkArray(Allocator.TempJob);
+            if (chunks.Length == 0) return MixFingerprint(0);
+            using var totals = new NativeArray<ulong>(chunks.Length, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var job = new FingerprintSubLaneOwnersJob
             {
+                chunks = chunks,
+                totals = totals,
+                entityHandle = GetEntityTypeHandle(),
+                subLaneHandle = GetBufferTypeHandle<Game.Net.SubLane>(true),
+            };
+            if (chunks.Length < 16) job.Run(chunks.Length);
+            else job.Schedule(chunks.Length, 8).Complete();
+            return ReduceFingerprint(totals);
+        }
+
+        [BurstCompile]
+        private struct FingerprintSubLaneOwnersJob : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<ArchetypeChunk> chunks;
+            [WriteOnly] public NativeArray<ulong> totals;
+            [ReadOnly] public EntityTypeHandle entityHandle;
+            [ReadOnly] public BufferTypeHandle<Game.Net.SubLane> subLaneHandle;
+
+            public void Execute(int chunkIndex)
+            {
+                ulong sum = 0;
                 ArchetypeChunk chunk = chunks[chunkIndex];
                 NativeArray<Entity> entities = chunk.GetNativeArray(entityHandle);
                 BufferAccessor<Game.Net.SubLane> buffers = chunk.GetBufferAccessor(ref subLaneHandle);
@@ -303,11 +379,8 @@ namespace AreaBulldozer.Tools
 
                     sum += hash;
                 }
-
-                count += (ulong)entities.Length;
+                totals[chunkIndex] = sum + (ulong)entities.Length;
             }
-
-            return MixFingerprint(sum + count);
         }
 
         private static ulong HashEntity(Entity entity) =>

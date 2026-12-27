@@ -307,6 +307,10 @@ namespace AreaBulldozer
         [SettingsUISection(kSection, kSubObjectGroup)]
         public bool ConfirmLargeSelection { get; set; }
 
+        [SettingsUISlider(min = 1, max = 50, step = 1)]
+        [SettingsUISection(kSection, kSubObjectGroup)]
+        public int UndoLimit { get; set; } = 5;
+
         [SettingsUISlider(
             min = 50,
             max = 2000,
@@ -469,6 +473,7 @@ namespace AreaBulldozer
 
             ConfirmLargeSelection = true;
             LargeSelectionThreshold = 250;
+            UndoLimit = 5;
 
             ResetColorsToDefaults();
 

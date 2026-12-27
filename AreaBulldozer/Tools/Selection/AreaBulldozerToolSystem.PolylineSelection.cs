@@ -393,7 +393,7 @@ namespace AreaBulldozer.Tools
             {
                 CancelLargeSelectionConfirmation();
                 ResetPolylineSelection();
-                ClearSelectionPreview();
+                if (m_Operation == SelectionOperation.Direct) ClearSelectionPreview();
                 return;
             }
 
@@ -419,7 +419,7 @@ namespace AreaBulldozer.Tools
 
                 if (m_PolylinePoints.Count == 0)
                 {
-                    ClearSelectionPreview();
+                    if (m_Operation == SelectionOperation.Direct) ClearSelectionPreview();
                 }
 
                 return;
@@ -532,7 +532,8 @@ namespace AreaBulldozer.Tools
 
             try
             {
-                DeleteSelectedObjects();
+                if (m_Operation == SelectionOperation.Direct) DeleteSelectedObjects();
+                else CaptureArea();
             }
             finally
             {
@@ -545,9 +546,9 @@ namespace AreaBulldozer.Tools
                 return;
             }
 
-            StartDeleteVisualFeedback();
+            if (m_Operation == SelectionOperation.Direct) StartDeleteVisualFeedback();
             ResetPolylineSelection();
-            ClearSelectionPreview();
+            if (m_Operation == SelectionOperation.Direct) ClearSelectionPreview();
         }
 
         private void ResetPolylineDoubleClickState()

@@ -127,6 +127,12 @@ namespace AreaBulldozer.Tools
                 return;
             }
 
+            if (m_Operation != SelectionOperation.Direct)
+            {
+                if (ApplyPressedThisFrame && !m_IsPointerOverUI) CaptureArea();
+                return;
+            }
+
             bool pressed = ApplyPressedThisFrame;
             bool released = ApplyReleasedThisFrame;
             bool held = ApplyHeld;

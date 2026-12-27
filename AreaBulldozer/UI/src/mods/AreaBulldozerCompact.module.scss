@@ -169,6 +169,14 @@ $iconSize: 18rem;
     cursor: default;
 }
 
+// Verblasst, wenn nichts zu tun ist (z. B. leerer Undo-Speicher).
+.iconButtonFaded,
+.iconButtonFaded:hover {
+    opacity: 0.35;
+    border-color: rgba(174, 196, 214, 0.2);
+    background-color: rgba(12, 23, 31, 0.4);
+}
+
 .iconGraphic {
     width: $iconSize;
     height: $iconSize;

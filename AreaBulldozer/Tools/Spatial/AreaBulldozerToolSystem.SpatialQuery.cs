@@ -200,6 +200,7 @@ namespace AreaBulldozer.Tools
                 return false;
             }
 
+            if (ShowingCombinedTargets) return true;
             SpatialCandidate candidate = indexedCandidate;
 
             if (candidate.IsCar)

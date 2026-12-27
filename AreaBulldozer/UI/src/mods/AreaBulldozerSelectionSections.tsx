@@ -18,6 +18,7 @@ import {
     brushRadius$,
     deletionUndoCount$,
     deletionUndoSteps$,
+    undoLimit$,
     lastDeletionWithoutUndo$,
     lastUndoRestored$,
     lastUndoSkipped$,
@@ -40,7 +41,9 @@ const SHAPE_SQUARE = 1;
 const SHAPE_TRIANGLE = 2;
 const SHAPE_POLYLINE = 4;
 const MAIN_FILTER_COLUMNS = 8;
-const UNDO_MAX_STEPS = 5;
+const areaOperation$ = bindValue<number>(mod.id, "areaOperation", 0);
+const areaTargetCount$ = bindValue<number>(mod.id, "areaTargetCount", 0);
+const areaConfirmation$ = bindValue<boolean>(mod.id, "areaConfirmation", false);
 
 // Bit positions follow SpatialCandidateKind in the tool.
 const UNDO_PREVIEW_KIND_LABELS = [
@@ -98,6 +101,11 @@ function scaledStatusStyle(scale: number): React.CSSProperties | undefined {
 // Undo, selection shape, size, polyline style and rotation.
 export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) {
     const { scale, compact } = React.useContext(ToolPanelContext);
+    const undoLimit = useSafeValue("undoLimit$", undoLimit$, 5);
+    const operation = useSafeValue("areaOperation$", areaOperation$, 0);
+    const targetCount = useSafeValue("areaTargetCount$", areaTargetCount$, 0);
+    const confirming = useSafeValue("areaConfirmation$", areaConfirmation$, false);
+    const setOperation = (value: number) => trigger(mod.id, "setAreaOperation", value);
     const deletionUndoCount = useSafeValue("deletionUndoCount$", deletionUndoCount$, 0);
     const undoPreviewTotal = useSafeValue("undoPreviewTotal$", undoPreviewTotal$, 0);
     const undoPreviewWithoutUndo = useSafeValue("undoPreviewWithoutUndo$", undoPreviewWithoutUndo$, 0);
@@ -128,7 +136,7 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
     // Each part can be switched off in the options window.
     const showPreviewWithoutUndo = showStatusUndo && undoPreviewWithoutUndo > 0;
     const selectionPreview = undoPreviewTotal === 0 ? "" : [
-        showStatusSelected
+        showStatusSelected && operation === 0
             ? text("UndoPreviewSelection", "{total} selected").replace("{total}", String(undoPreviewTotal))
             : "",
         showPreviewWithoutUndo
@@ -290,10 +298,14 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
                                     "Steps available: {steps} of {max}. Changing a filter clears the undo history."
                                 )
                                     .replace("{steps}", String(deletionUndoSteps))
-                                    .replace("{max}", String(UNDO_MAX_STEPS)),
+                                    .replace("{max}", String(undoLimit)),
                             ].join(" ")}
                             onSelect={() => trigger(mod.id, BindingKeys.undoDeletion)}
                         />
+                        <IconToolButton icon="combine" selected={operation !== 0}
+                            tooltipTitle={text("CombineAreas", "Combine areas")}
+                            tooltipText={text("CombineHelp", "Mark objects, then use + or − to adjust the selection. Select the checkmark to prepare deletion.")}
+                            onSelect={() => setOperation(operation === 0 ? 1 : 0)} />
                         <div className={styles.selectionShapes}>
                             <IconToolButton
                                 icon="circle"
@@ -357,6 +369,38 @@ export function AreaBulldozerSelectionSections({ text }: { text: SectionText }) 
                             />
                         </div>
                     </div>
+                    {operation !== 0 && (
+                        <div className={styles.selectionButtons} style={{ marginTop: "4rem" }}>
+                            <span className={confirming ? styles.undoWarning : styles.undoStatus}
+                                style={{ fontSize: `${10 * scale}rem`, lineHeight: `${13 * scale}rem`, flex: "1 1 0", minWidth: 0, whiteSpace: "normal" }}>
+                                {confirming ? text("AreaConfirm", "Confirm") : showStatusSelected && targetCount > 0
+                                    ? text("UndoPreviewSelection", "{total} selected").replace("{total}", String(targetCount))
+                                    : ""}
+                            </span>
+                            <div className={styles.selectionShapes}>
+                                <IconToolButton icon="replaceArea" selected={operation === 1}
+                                    tooltipTitle={text("AreaReplace", "Replace selection")}
+                                    onSelect={() => setOperation(1)} />
+                                <IconToolButton icon="plus" selected={operation === 2}
+                                    tooltipTitle={text("AreaAdd", "Add area")}
+                                    onSelect={() => setOperation(2)} />
+                                <IconToolButton icon="minus" selected={operation === 3}
+                                    tooltipTitle={text("AreaRemove", "Subtract area")}
+                                    onSelect={() => setOperation(3)} />
+                                <IconToolButton icon="reviewArea" selected={operation === 4} disabled={!targetCount}
+                                    tooltipTitle={text("AreaReview", "Confirm selection")}
+                                    tooltipText={text("AreaApply", "Click on the map to delete the highlighted selection. Press Esc to discard it.")}
+                                    onSelect={() => setOperation(4)} />
+                                <IconToolButton icon="clearArea" tooltipTitle={text("AreaClear", "Discard selection")}
+                                    onSelect={() => setOperation(5)} />
+                            </div>
+                        </div>
+                    )}
+                    {operation === 4 && (
+                        <div style={{ fontSize: `${11 * scale}rem`, whiteSpace: "normal", color: "#ffcd73" }}>
+                            {text("AreaApply", "Click on the map to delete the highlighted selection. Press Esc to discard it.")}
+                        </div>
+                    )}
                     <div className={styles.selectionStatusRow} style={scaledStatusStyle(scale)}>
                         <div className={styles.undoStatusColumn}>
                             {undoResult && (

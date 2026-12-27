@@ -1,6 +1,10 @@
 import React from "react";
 
 export type AreaBulldozerIconType =
+    | "combine"
+    | "replaceArea"
+    | "reviewArea"
+    | "clearArea"
     | "assetList"
     | "heightAll"
     | "heightAbove"
@@ -54,6 +58,14 @@ const common = {
 
 export function AreaBulldozerIcon({ type }: { type: AreaBulldozerIconType }) {
     switch (type) {
+        case "combine":
+            return <svg {...common}><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="12" y="12" width="16" height="16" rx="2" fill="currentColor" fillOpacity=".25"/></svg>;
+        case "replaceArea":
+            return <svg {...common}><rect x="4" y="5" width="24" height="22" rx="3" strokeDasharray="3 3"/><path d="M10 13h12M10 19h12"/></svg>;
+        case "reviewArea":
+            return <svg {...common}><path d="M5 16L13 24L28 8" strokeWidth="3.5"/></svg>;
+        case "clearArea":
+            return <svg {...common}><path d="M7 7L25 25M7 25L25 7"/></svg>;
         case "assetList":
             return <svg {...common}><path d="M12 7h16M12 16h16M12 25h16M4 6h2v2H4V6Zm0 9h2v2H4v-2Zm0 9h2v2H4v-2Z" /></svg>;
         case "heightAll":

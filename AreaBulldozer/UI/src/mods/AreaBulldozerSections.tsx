@@ -3,6 +3,7 @@ import { ModuleRegistryExtend } from "cs2/modding";
 import { useLocalization } from "cs2/l10n";
 import styles from "./AreaBulldozerCompact.module.scss";
 import { VanillaComponentResolver } from "./VanillaComponentResolver";
+import { withChildren } from "./withChildren";
 import { useSafeValue } from "./useSafeValue";
 import { IconToolButton, PanelWidthScaler, ToolPanelContext } from "./AreaBulldozerToolPanelControls";
 import { AreaBulldozerSelectionSections } from "./AreaBulldozerSelectionSections";
@@ -114,7 +115,7 @@ export const AreaBulldozerSections: ModuleRegistryExtend = (Component: any) => {
         const scale = getToolPanelScale(uiScalePercent);
 
         const sections = (
-            <ToolPanelContext.Provider value={{ scale, compact }}>
+            <ToolPanelContext.Provider key="area-bulldozer-sections" value={{ scale, compact }}>
                 <PanelWidthScaler scale={scale} panelClass={resolver.mouseToolOptionsTheme?.mouseToolOptions} />
                 {launcherMode !== VANILLA_BULLDOZER_LAUNCHER_MODE && !isEditorMode && (
                     <div className={styles.compactColorToolbar}>
@@ -156,23 +157,12 @@ export const AreaBulldozerSections: ModuleRegistryExtend = (Component: any) => {
             if (!result) {
                 return (
                     <div className={resolver.mouseToolOptionsTheme?.mouseToolOptions}>
-                        {sections}
+                        {[sections]}
                     </div>
                 );
             }
 
-            if (Array.isArray(result.props?.children)) {
-                result.props.children.push(sections);
-
-                return result;
-            }
-
-            return React.cloneElement(
-                result,
-                {},
-                ...React.Children.toArray(result.props?.children),
-                sections
-            );
+            return withChildren(result, [], [sections]);
         }
         catch (error) {
             console.error(

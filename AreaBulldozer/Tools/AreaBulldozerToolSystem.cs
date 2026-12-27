@@ -613,6 +613,7 @@ namespace AreaBulldozer.Tools
             GameMode mode)
         {
             base.OnGameLoadingComplete(purpose, mode);
+            DropCombinedTargets();
             ClearQueuedBrushDeletion();
             m_PendingRoadDefinitionOriginals.Clear();
             m_PendingDeletion?.Clear();
@@ -705,6 +706,7 @@ namespace AreaBulldozer.Tools
 
         protected override void OnStopRunning()
         {
+            DropCombinedTargets();
             ResetAssetFilterRuntime();
             m_DeletionUndoRequested = false;
             requireUnderground = false;
@@ -804,7 +806,7 @@ namespace AreaBulldozer.Tools
             ResetContinuousDeleteState();
             ResetPolylineSelection();
             CancelLargeSelectionConfirmation();
-            ClearSelectionPreview();
+            if (m_Operation == SelectionOperation.Direct) ClearSelectionPreview();
             m_NextPreviewUpdateTime = 0f;
         }
 
@@ -1011,12 +1013,14 @@ namespace AreaBulldozer.Tools
         private JobHandle OnToolUpdate(
             JobHandle inputDeps)
         {
+            if (m_WaitForAreaRelease && !ApplyHeld) m_WaitForAreaRelease = false;
             if (AssetPickerActive && m_DeletionUndoRequested) SetAssetPicker(false);
             UpdateSecondaryActionState();
             CheckRoadDefinitionCleanup();
             AdvanceVegetationThinningSeedIfDue();
             if (AssetPickerActive)
             {
+                if (ReviewingArea || m_CombinedTargets.Count > 0) SetAreaOperation(5);
                 ClearQueuedBrushDeletion();
                 UpdateHeightView();
                 CleanupPendingDeletions();
@@ -1030,7 +1034,7 @@ namespace AreaBulldozer.Tools
                 return inputDeps;
             }
 
-            bool rotating = UpdateSquareRotationInput();
+            bool rotating = !ReviewingArea && UpdateSquareRotationInput();
             UpdateHeightView();
             ObserveCarFilterPauseOverride();
             CleanupPendingDeletions();
@@ -1057,12 +1061,19 @@ namespace AreaBulldozer.Tools
                     HasValidPosition = false;
                     CurrentPosition = float3.zero;
                     ClearQueuedBrushDeletion();
-                    ClearSelectionPreview();
+                    if (m_Operation == SelectionOperation.Direct) ClearSelectionPreview();
+                    else
+                    {
+                        HandleAreaInput(undoClicked);
+                        if (m_CombinedTargets.Count > 0) return DrawToolShape(inputDeps);
+                    }
                     return inputDeps;
                 }
             }
 
-            UpdateSelectionPreviewIfNeeded(rotating);
+            if (HandleAreaInput(undoClicked))
+                return m_CombinedTargets.Count > 0 ? DrawToolShape(inputDeps) : inputDeps;
+            if (m_Operation == SelectionOperation.Direct) UpdateSelectionPreviewIfNeeded(rotating);
 
             if (hasRaycast && !undoClicked && !UpdateQueuedBrushDeletion())
             {

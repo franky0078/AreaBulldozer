@@ -26,6 +26,7 @@ import {
 } from "./AreaBulldozerColorEditorState";
 import { useSafeValue } from "./useSafeValue";
 import { VanillaComponentResolver } from "./VanillaComponentResolver";
+import { withChildren } from "./withChildren";
 
 
 const UI_PREFIX = "AreaBulldozer.UI.";
@@ -425,6 +426,7 @@ export const BackToBulldozer:
             const backSection =
                 (
                     <CompactToolSection
+                        key="area-bulldozer-navigation"
                         compact={compact}
                         scale={scale}
                         title={
@@ -465,20 +467,13 @@ export const BackToBulldozer:
                                     ?.mouseToolOptions
                             }
                         >
-                            {backSection}
+                            {[backSection]}
                         </div>
                     );
                 }
 
 
-                return React.cloneElement(
-                    result,
-                    {},
-                    backSection,
-                    ...React.Children.toArray(
-                        result.props?.children
-                    )
-                );
+                return withChildren(result, [backSection], []);
             }
             catch (error) {
                 console.error(

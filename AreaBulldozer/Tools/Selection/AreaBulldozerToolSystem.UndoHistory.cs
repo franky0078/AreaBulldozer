@@ -3,11 +3,36 @@ using Unity.Entities;
 
 namespace AreaBulldozer.Tools
 {
-    // Up to five deletion steps can be undone. The current step lives in the
-    // regular undo lists; older steps are parked here. A filter change clears all.
     public partial class AreaBulldozerToolSystem
     {
-        internal const int kMaximumDeletionUndoSteps = 5;
+        internal static int UndoLimit => Unity.Mathematics.math.clamp(Mod.Settings?.UndoLimit ?? 5, 1, 50);
+
+        private void TrimUndoHistory(int reserved)
+        {
+            int excess = m_DeletionUndoHistory.Count + reserved - UndoLimit;
+            if (excess > 0) m_DeletionUndoHistory.RemoveRange(0, excess);
+        }
+
+        private void LogUndoStorage()
+        {
+            if (!Mod.DiagnosticLoggingEnabled) return;
+            long slots = (long)m_VegetationUndo.Capacity + m_BuildingUndo.Capacity + m_CarUndo.Capacity +
+                m_DecorationUndo.Capacity + m_SurfaceUndo.Capacity + m_NetworkUndo.Capacity + m_SubElementLaneUndo.Capacity;
+            long plants = m_VegetationUndo.Capacity;
+            long records = CurrentDeletionUndoCount;
+            long nodes = m_NetworkUndoNodes.Count;
+            foreach (var step in m_DeletionUndoHistory)
+            {
+                records += step.Count;
+                slots += (long)step.Vegetation.Capacity + step.Buildings.Capacity + step.Cars.Capacity +
+                    step.Decorations.Capacity + step.Surfaces.Capacity + step.Networks.Capacity + step.SubElementLanes.Capacity;
+                plants += step.Vegetation.Capacity;
+                nodes += step.NetworkNodes.Count;
+            }
+            long plantBytes = plants * Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<VegetationSnapshot>();
+            SafeLogInfo($"[Undo] {DeletionUndoSteps}/{UndoLimit} steps, {records} records, {slots} list slots, " +
+                $"{nodes} network nodes, vegetation buffers only: {plantBytes / 1048576d:F2} MiB.");
+        }
 
         private sealed class DeletionUndoStep
         {
@@ -61,15 +86,13 @@ namespace AreaBulldozer.Tools
             {
                 ClearDeletionUndo();
             }
-            else if (CurrentDeletionUndoCount > 0)
+            else if (CurrentDeletionUndoCount > 0 && UndoLimit > 1)
             {
+                TrimUndoHistory(2);
                 m_DeletionUndoHistory.Add(TakeCurrentDeletionUndoStep());
-                while (m_DeletionUndoHistory.Count > kMaximumDeletionUndoSteps - 1)
-                {
-                    m_DeletionUndoHistory.RemoveAt(0);
-                }
             }
 
+            TrimUndoHistory(1);
             ClearCurrentDeletionUndo();
             m_DeletionUndoFilters = filters;
             m_HasDeletionUndoFilters = true;
@@ -78,6 +101,7 @@ namespace AreaBulldozer.Tools
         // Undo history belongs to one filter setup.
         private void ClearDeletionUndoOnFilterChange()
         {
+            TrimUndoHistory(CurrentDeletionUndoCount > 0 ? 1 : 0);
             if (!m_HasDeletionUndoFilters ||
                 (CurrentDeletionUndoCount == 0 && m_DeletionUndoHistory.Count == 0))
             {
@@ -144,7 +168,6 @@ namespace AreaBulldozer.Tools
                 Routes = new HashSet<Entity>(m_NetworkUndoRoutes),
                 WaypointStops = new Dictionary<Entity, Entity>(m_NetworkUndoWaypointStops),
             };
-            ClearCurrentDeletionUndo();
             return step;
         }
 

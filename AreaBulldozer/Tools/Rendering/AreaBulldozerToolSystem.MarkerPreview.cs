@@ -1,4 +1,6 @@
+using System;
 using Game.Rendering;
+using Game.Tools;
 
 namespace AreaBulldozer.Tools
 {
@@ -11,12 +13,32 @@ namespace AreaBulldozer.Tools
         private void InitializeNativeMarkerPreview()
         {
             m_RenderingSystem = World.GetOrCreateSystemManaged<RenderingSystem>();
+
+            // Prepend so other mods (e.g. Better Bulldozer) read the restored marker state on tool change.
+            m_ToolSystem.EventToolChanged = (Action<ToolBaseSystem>)Delegate.Combine(
+                new Action<ToolBaseSystem>(OnNativeMarkerToolChanged),
+                m_ToolSystem.EventToolChanged);
         }
 
         private void DisposeNativeMarkerPreview()
         {
+            if (m_ToolSystem != null)
+            {
+                m_ToolSystem.EventToolChanged = (Action<ToolBaseSystem>)Delegate.Remove(
+                    m_ToolSystem.EventToolChanged,
+                    new Action<ToolBaseSystem>(OnNativeMarkerToolChanged));
+            }
+
             RestoreNativeMarkerPreview();
             m_RenderingSystem = null;
+        }
+
+        private void OnNativeMarkerToolChanged(ToolBaseSystem tool)
+        {
+            if (tool != this)
+            {
+                RestoreNativeMarkerPreview();
+            }
         }
 
         private void UpdateNativeMarkerPreview(bool showMarkers)
@@ -26,7 +48,7 @@ namespace AreaBulldozer.Tools
                 return;
             }
 
-            if (!showMarkers)
+            if (!showMarkers || m_ToolSystem.activeTool != this)
             {
                 RestoreNativeMarkerPreview();
                 return;

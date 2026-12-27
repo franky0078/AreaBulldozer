@@ -85,6 +85,7 @@ namespace AreaBulldozer.Tools
 
             InitializeSpatialCurveSources();
             ResetSpatialIndexCounters();
+            m_IdleLayer = -1;
             m_SpatialIndexReady = false;
         }
 
@@ -120,6 +121,7 @@ namespace AreaBulldozer.Tools
 
         private void MarkSpatialIndexStale()
         {
+            m_IdleLayer = -1;
             m_SpatialIndexReady = false;
         }
 
@@ -438,6 +440,7 @@ namespace AreaBulldozer.Tools
             bool assetVegetation,
             bool linkedProps)
         {
+            AdvanceIdleRefresh(true);
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             long changeStart = PerfTrace.Begin();
 
@@ -494,6 +497,46 @@ namespace AreaBulldozer.Tools
             }
         }
 
+        private int m_IdleLayer = -1;
+        private bool m_IdleMainCheck;
+        private SpatialRefreshPlan m_IdlePlan;
+
+        private void AdvanceIdleRefresh(bool finish)
+        {
+            if (m_IdleLayer < 0 || !m_SpatialIndexReady) return;
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (m_IdleLayer < m_SpatialLayers.Length)
+            {
+                SpatialChunkLayer layer = m_SpatialLayers[m_IdleLayer++];
+                if (!layer.Active) continue;
+                long trace = PerfTrace.Begin();
+                m_LayerIndexChanges = 0;
+                int changed = SyncSpatialLayer(layer, fullBuild: false);
+                PerfTrace.End(PerfTrace.SpatialSync, trace, changed);
+                if (m_LayerIndexChanges > 0) m_LastPreviewRadius = -1f;
+                if (!finish && System.Diagnostics.Stopwatch.GetTimestamp() - started >=
+                    System.Diagnostics.Stopwatch.Frequency / 500) return;
+            }
+
+            // Keep linked objects and dependent networks consistent in one rebuild.
+            if (m_IdleMainCheck)
+            {
+                if (m_IdleLayer == m_SpatialLayers.Length)
+                {
+                    m_IdleLayer++;
+                    if (!finish) return;
+                }
+                if (m_IdleLayer == m_SpatialLayers.Length + 1)
+                {
+                    m_IdlePlan = CheckSpatialRefresh();
+                    m_IdleLayer++;
+                    if (!finish && (m_IdlePlan.RebuildNetworks || m_IdlePlan.RebuildSubObjects)) return;
+                }
+                if (ApplySpatialRefresh(m_IdlePlan)) m_LastPreviewRadius = -1f;
+            }
+            m_IdleLayer = -1;
+        }
+
         private void RefreshSpatialIndexIfNeeded()
         {
             if (!m_SpatialIndexReady)
@@ -526,6 +569,12 @@ namespace AreaBulldozer.Tools
 
                 m_SpatialLastBrushActivityTime =
                     currentTime;
+            }
+
+            if (m_IdleLayer >= 0)
+            {
+                AdvanceIdleRefresh(ApplyHeld || ApplyPressedThisFrame || m_ContinuousDeleteActive);
+                return;
             }
 
             if (currentTime < m_NextSpatialRefreshCheckTime)
@@ -562,10 +611,9 @@ namespace AreaBulldozer.Tools
                     currentTime;
             }
 
-            if (SyncSpatialIndex(allowMainRebuild))
-            {
-                m_LastPreviewRadius = -1f;
-            }
+            m_IdleLayer = 0;
+            m_IdleMainCheck = allowMainRebuild;
+            AdvanceIdleRefresh(false);
         }
 
         private void ClearSpatialIndex()
@@ -578,6 +626,7 @@ namespace AreaBulldozer.Tools
             m_SpatialMissingAssetCount = 0;
 
             ResetSpatialIndexCounters();
+            m_IdleLayer = -1;
             m_SpatialIndexReady = false;
         }
 

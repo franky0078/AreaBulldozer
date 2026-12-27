@@ -160,6 +160,7 @@ namespace AreaBulldozer.Tools
             // directly. Finish every tracked game job first so those reads
             // cannot race with a job that is still writing the network.
             EntityManager.CompleteAllTrackedJobs();
+            AdvanceIdleRefresh(true);
 
             HashSet<Entity> entitiesToDelete =
                 new();
@@ -214,7 +215,7 @@ namespace AreaBulldozer.Tools
                     CurrentPosition.z);
 
             List<SpatialCandidate> candidates =
-                applyQueuedBrush ? null : GetSpatialCandidates(
+                applyQueuedBrush ? null : ReviewingArea ? ReviewedCandidates() : GetSpatialCandidates(
                     selectionCenter,
                     CurrentSpatialQueryRadius);
 
@@ -852,6 +853,7 @@ namespace AreaBulldozer.Tools
 
             MarkVegetationThinningUsed();
             LogMissingUndoSummary();
+            LogUndoStorage();
 
             if (m_ContinuousDeleteActive)
             {
