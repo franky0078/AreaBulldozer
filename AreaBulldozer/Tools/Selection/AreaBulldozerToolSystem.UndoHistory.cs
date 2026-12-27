@@ -65,6 +65,7 @@ namespace AreaBulldozer.Tools
         {
             get
             {
+                if (m_DeletionBatches != null) return 0;
                 int current = CurrentDeletionUndoCount;
                 if (current > 0 || m_DeletionUndoHistory.Count == 0)
                 {

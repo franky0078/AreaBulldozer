@@ -172,7 +172,7 @@ When reporting a problem, please include:
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/mod-area-bulldozer-area-deletion-tool-with-object-filters.1937211/" />
 
 	<!-- Mod version -->
-	<ModVersion Value="2.6.0" />
+	<ModVersion Value="2.6.1" />
 
 	<!--
 	Recommended game version.
@@ -201,9 +201,8 @@ When reporting a problem, please include:
 	-->
 
 	<ChangeLog>2.6.0
-- combine selections using Replace, Add and Subtract. Selected objects stay highlighted. Use the checkmark, then click on the map to bulldoze.
-- configure 1–50 undo steps in the mod settings or tool options (default 5). Changing object filters clears the history.
-- performance improvements.</ChangeLog>
+
+- fixed an issue and ctd for large deletions.</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AreaBulldozer" />

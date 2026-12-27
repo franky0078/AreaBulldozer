@@ -29,6 +29,8 @@ namespace AreaBulldozer.Tools
         private ToolOutputBarrier m_ToolOutputBarrier;
 
         private readonly HashSet<Entity> m_PendingRoadDefinitionOriginals = new();
+        private EntityQuery m_RoadDeletionDefinitionQuery;
+        private EntityQuery m_TemporaryNetworkQuery;
         private float m_RoadCleanupStartTime;
         private float m_NextRoadApplyAllowedTime;
 
@@ -296,6 +298,11 @@ namespace AreaBulldozer.Tools
             InitializeMarkerVisibility();
             InitializeToolStateCleanup();
             InitializeEditorTool();
+
+            m_RoadDeletionDefinitionQuery = GetEntityQuery(
+                ComponentType.ReadOnly<AreaBulldozerRoadDeletion>(),
+                ComponentType.ReadOnly<CreationDefinition>());
+            m_TemporaryNetworkQuery = GetEntityQuery(ComponentType.ReadOnly<Temp>());
 
             m_MissingAssetObjectQuery = GetEntityQuery(new EntityQueryDesc
             {
@@ -572,6 +579,7 @@ namespace AreaBulldozer.Tools
 
         protected override void OnDestroy()
         {
+            FinishDeletionBatches("world destroyed");
             m_IsPointerOverUI = false;
 
             RestoreMarkerVisibility();
@@ -613,6 +621,7 @@ namespace AreaBulldozer.Tools
             GameMode mode)
         {
             base.OnGameLoadingComplete(purpose, mode);
+            FinishDeletionBatches("city changed");
             DropCombinedTargets();
             ClearQueuedBrushDeletion();
             m_PendingRoadDefinitionOriginals.Clear();
@@ -706,6 +715,7 @@ namespace AreaBulldozer.Tools
 
         protected override void OnStopRunning()
         {
+            FinishDeletionBatches("tool stopped");
             DropCombinedTargets();
             ResetAssetFilterRuntime();
             m_DeletionUndoRequested = false;
@@ -946,8 +956,7 @@ namespace AreaBulldozer.Tools
             }
 
             bool temporaryEdgesRemain = false;
-            using (EntityQuery tempQuery = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Temp>()))
-            using (NativeArray<Temp> temps = tempQuery.ToComponentDataArray<Temp>(Allocator.Temp))
+            using (NativeArray<Temp> temps = m_TemporaryNetworkQuery.ToComponentDataArray<Temp>(Allocator.Temp))
             {
                 foreach (Temp temp in temps)
                 {
@@ -964,10 +973,7 @@ namespace AreaBulldozer.Tools
                 return;
             }
 
-            using (EntityQuery definitionQuery = EntityManager.CreateEntityQuery(
-                       ComponentType.ReadOnly<AreaBulldozerRoadDeletion>(),
-                       ComponentType.ReadOnly<CreationDefinition>()))
-            using (NativeArray<Entity> definitions = definitionQuery.ToEntityArray(Allocator.Temp))
+            using (NativeArray<Entity> definitions = m_RoadDeletionDefinitionQuery.ToEntityArray(Allocator.Temp))
             {
                 if (definitions.Length != 0)
                 {
@@ -982,6 +988,7 @@ namespace AreaBulldozer.Tools
             if (originalsAlive || temporaryEdgesRemain)
             {
                 SafeLogWarn("Area Bulldozer: network deletion did not finish in time; cancelling remaining definitions.");
+                FinishDeletionBatches("network cleanup timed out");
                 foreach (Entity original in m_PendingRoadDefinitionOriginals)
                 {
                     m_PendingDeletion?.Remove(original);
@@ -990,6 +997,7 @@ namespace AreaBulldozer.Tools
 
             m_PendingRoadDefinitionOriginals.Clear();
             applyMode = ApplyMode.None;
+            // Separate user actions and undo still use the full cooldown.
             m_NextRoadApplyAllowedTime = UnityEngine.Time.unscaledTime + 0.75f;
         }
 
@@ -1002,6 +1010,7 @@ namespace AreaBulldozer.Tools
             }
             catch (System.Exception exception)
             {
+                FinishDeletionBatches("tool update failed");
                 SafeLogError(
                     $"Area Bulldozer: recovered from an error in " +
                     $"OnUpdate: {exception}");
@@ -1016,7 +1025,14 @@ namespace AreaBulldozer.Tools
             if (m_WaitForAreaRelease && !ApplyHeld) m_WaitForAreaRelease = false;
             if (AssetPickerActive && m_DeletionUndoRequested) SetAssetPicker(false);
             UpdateSecondaryActionState();
+            bool wasDeleting = m_DeletionBatches != null;
             CheckRoadDefinitionCleanup();
+            if (wasDeleting)
+            {
+                if (m_DeletionBatches != null) ProcessDeletionBatches();
+                return inputDeps;
+            }
+
             AdvanceVegetationThinningSeedIfDue();
             if (AssetPickerActive)
             {

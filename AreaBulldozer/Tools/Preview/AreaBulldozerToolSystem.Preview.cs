@@ -220,6 +220,7 @@ namespace AreaBulldozer.Tools
             selectedBuildings.Clear();
             m_PreviewSegmentEntities.Clear();
 
+            bool hasSelectedEdges = false;
             if (filters.DeleteBuildings)
             {
                 foreach (
@@ -388,7 +389,8 @@ namespace AreaBulldozer.Tools
                     continue;
                 }
 
-                if (!candidate.IsBuilding &&
+                if (selectedBuildings.Count != 0 &&
+                    !candidate.IsBuilding &&
                     !candidate.IsRoad &&
                     !candidate.IsPedestrianPath &&
                     !candidate.IsRailway &&
@@ -442,6 +444,12 @@ namespace AreaBulldozer.Tools
                     }
                 }
 
+                if (IsDeletionEdge(in candidate))
+                {
+                    if (!IsValidDeletionEdge(entity)) continue;
+                    hasSelectedEdges = true;
+                }
+
                 if (!m_PreviewUndoTargets.ContainsKey(entity))
                 {
                     m_PreviewUndoTargets.Add(entity, candidate);
@@ -491,7 +499,7 @@ namespace AreaBulldozer.Tools
                 PerfTrace.End(PerfTrace.PreviewUpdate, previewStart, m_CombinedTargets.Count);
                 return;
             }
-            UpdateUndoPreviewCounts();
+            UpdateUndoPreviewCounts(selectedBuildings.Count != 0 || hasSelectedEdges);
             int previewCount = m_NextHighlightedEntities.Count;
             ApplyPreviewHighlightDiff();
             selectedBuildings.Clear();

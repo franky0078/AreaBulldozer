@@ -13,7 +13,9 @@ namespace AreaBulldozer.Tools
         private int m_LastUndoRestored;
         private int m_LastUndoSkipped;
 
-        internal int UndoPreviewTotal { get; private set; }
+        private int m_UndoPreviewTotal;
+        internal int UndoPreviewTotal => m_DeletionBatches == null ? m_UndoPreviewTotal :
+            m_DeletionBatches.Remaining.Count + m_DeletionBatches.Batch.Count;
         internal int UndoPreviewWithoutUndo { get; private set; }
         internal int UndoPreviewWithoutUndoKinds { get; private set; }
         internal int UndoPreviewHidden { get; private set; }
@@ -71,19 +73,7 @@ namespace AreaBulldozer.Tools
             (m_PendingDeletion?.Contains(entity) ?? false) ||
             (preview && m_PreviewUndoTargets.ContainsKey(entity));
 
-        private bool TryGetOwnedAssetLaneEdge(Entity lane, out Entity edge)
-        {
-            edge = Entity.Null;
-            if (EntityManager.HasComponent<Edge>(lane) || !EntityManager.HasComponent<Owner>(lane))
-            {
-                return false;
-            }
-
-            edge = EntityManager.GetComponentData<Owner>(lane).m_Owner;
-            return edge != Entity.Null;
-        }
-
-        private void UpdateUndoPreviewCounts()
+        private void UpdateUndoPreviewCounts(bool checkOwners)
         {
             int total = 0;
             int withoutUndo = 0;
@@ -91,12 +81,7 @@ namespace AreaBulldozer.Tools
             int hidden = 0;
             foreach (KeyValuePair<Entity, SpatialCandidate> target in m_PreviewUndoTargets)
             {
-                // A selected edge already removes its owned lanes.
-                if ((target.Value.IsAssetLane || (target.Value.IsSubElement && target.Value.IsSegment)) &&
-                    TryGetOwnedAssetLaneEdge(target.Key, out Entity edge) &&
-                    m_PreviewUndoTargets.TryGetValue(edge, out SpatialCandidate owner) &&
-                    (owner.IsRoad || owner.IsPedestrianPath || owner.IsRailway || owner.IsUtility ||
-                     ((owner.IsAssetLane || owner.IsSubElement) && EntityManager.HasComponent<Edge>(edge))))
+                if (checkOwners && IsRemovedWithSelectedOwner(target.Key, target.Value, m_PreviewUndoTargets))
                 {
                     continue;
                 }
@@ -115,7 +100,7 @@ namespace AreaBulldozer.Tools
                 }
             }
 
-            UndoPreviewTotal = total;
+            m_UndoPreviewTotal = total;
             UndoPreviewWithoutUndo = withoutUndo;
             UndoPreviewWithoutUndoKinds = unsupportedKinds;
             UndoPreviewHidden = hidden;
@@ -124,7 +109,7 @@ namespace AreaBulldozer.Tools
 
         private void ClearUndoPreview()
         {
-            UndoPreviewTotal = 0;
+            m_UndoPreviewTotal = 0;
             UndoPreviewWithoutUndo = 0;
             UndoPreviewWithoutUndoKinds = 0;
             UndoPreviewHidden = 0;
