@@ -256,6 +256,8 @@ namespace AreaBulldozer.Localization
                 { "AreaBulldozer.UI.ShowStatusHidden", "Показывать число скрытых" },
                 { "AreaBulldozer.UI.ShowStatusHiddenTooltip", "Показывает, сколько выбранных объектов скрыто игрой, например под дорогами или зданиями." },
                 { "AreaBulldozer.UI.MissingAssetsFound", "Найдено: {count}" },
+                { "AreaBulldozer.UI.ResetFilters", "Сбросить все фильтры" },
+                { "AreaBulldozer.UI.ResetFiltersTooltip", "Выключает все фильтры объектов и сбрасывает их параметры и фильтр высоты. Anarchy, кисть и сохранённые профили не меняются. Как и любая смена фильтра, очищает историю отмены." },
                 { "AreaBulldozer.UI.DeleteAllMissingAssets", "Удалить все отсутствующие объекты" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsConfirm", "Нажмите ещё раз для удаления" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsTooltip", "Удаляет все отсутствующие объекты в городе ({count}), включая скрытые. Нажмите дважды в течение пяти секунд. Отсутствующие объекты нельзя восстановить отменой." },

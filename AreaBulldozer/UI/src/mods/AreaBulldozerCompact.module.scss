@@ -123,6 +123,21 @@ $iconSize: 18rem;
     margin-top: 1rem;
 }
 
+.filterRows {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.filterButtonsNext {
+    margin-top: 0;
+}
+
+.filterGap {
+    flex: 0 0 auto;
+    margin: 0 2rem;
+}
+
     .iconButton:hover {
         border-color: rgba(226, 240, 252, 0.7);
         background-color: rgba(52, 82, 105, 0.75);

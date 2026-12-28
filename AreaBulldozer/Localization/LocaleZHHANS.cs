@@ -256,6 +256,8 @@ namespace AreaBulldozer.Localization
                 { "AreaBulldozer.UI.ShowStatusHidden", "显示隐藏数量" },
                 { "AreaBulldozer.UI.ShowStatusHiddenTooltip", "显示有多少选中对象被游戏隐藏，例如道路或建筑下方的对象。" },
                 { "AreaBulldozer.UI.MissingAssetsFound", "找到 {count} 个" },
+                { "AreaBulldozer.UI.ResetFilters", "重置所有过滤器" },
+                { "AreaBulldozer.UI.ResetFiltersTooltip", "关闭所有对象过滤器，并将其详细设置和高度过滤器恢复为默认值。Anarchy、画笔和已保存的配置保持不变。与任何过滤器更改一样，这会清除撤销记录。" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssets", "删除所有失踪资产" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsConfirm", "再次点击以删除" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsTooltip", "删除城市中全部 {count} 个失踪资产，包括隐藏的。请在五秒内点击两次。失踪资产无法通过撤销恢复。" },

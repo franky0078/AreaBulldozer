@@ -256,6 +256,8 @@ namespace AreaBulldozer.Localization
                 { "AreaBulldozer.UI.ShowStatusHidden", "Anzahl verdeckt anzeigen" },
                 { "AreaBulldozer.UI.ShowStatusHiddenTooltip", "Zeigt, wie viele ausgewählte Objekte das Spiel ausgeblendet hat, z. B. unter Straßen oder Gebäuden." },
                 { "AreaBulldozer.UI.MissingAssetsFound", "{count} gefunden" },
+                { "AreaBulldozer.UI.ResetFilters", "Alle Filter zurücksetzen" },
+                { "AreaBulldozer.UI.ResetFiltersTooltip", "Schaltet alle Objektfilter aus und setzt ihre Details und den Höhenfilter auf Standard. Anarchy, Pinsel und gespeicherte Profile bleiben unverändert. Wie jeder Filterwechsel löscht das den Undo-Verlauf." },
                 { "AreaBulldozer.UI.DeleteAllMissingAssets", "Alle fehlenden Assets löschen" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsConfirm", "Zum Löschen erneut klicken" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsTooltip", "Löscht alle {count} fehlenden Assets der Stadt, auch verdeckte. Innerhalb von fünf Sekunden zweimal klicken. Fehlende Assets lassen sich mit Undo nicht wiederherstellen." },

@@ -52,6 +52,11 @@ namespace AreaBulldozer.Tools
         private const int LooseProps = (1 << 9) | (1 << 10) | (1 << 21);
         private const int DefaultProtection = (1 << 19) | (1 << 20);
 
+        // A reset keeps Anarchy and the sub-object options; prop details return to their defaults.
+        private const int KeptOnReset = (1 << 2) | (1 << 17) | (1 << 18) | (1 << 19);
+        private const int ResetDetails = (15 << 10) | (1 << 20);
+        private const int DefaultThinning = 100;
+
         private static readonly BrushSettings DefaultPresetBrush =
             new(AreaBulldozerSelectionShape.Circle, 30, 10, 50, 0, curved: false, polygon: false);
 
@@ -123,17 +128,39 @@ namespace AreaBulldozer.Tools
                 setting.AssetFilterPrefabs = "";
             }
             setting.OnlyOverriddenVegetation = (ExtendedFilters & OnlyHiddenVegetation) != 0;
-            setting.DeleteSubElements = (Filters & SubElements) != 0;
-            setting.DeleteUtilities = (Filters & Utilities) != 0;
+            WriteFilters(setting, Filters);
+        }
+
+        private static void WriteFilters(Setting setting, int filters)
+        {
+            setting.DeleteSubElements = (filters & SubElements) != 0;
+            setting.DeleteUtilities = (filters & Utilities) != 0;
             setting.BuildingConditionFilter =
-                (AreaBulldozerBuildingConditionFilter)((Filters >> BuildingConditionShift) & 3);
-            setting.HeightFilter = (AreaBulldozerHeightFilter)((Filters >> HeightShift) & 3);
-            setting.TreeAgeFilter = (AreaBulldozerTreeAgeFilter)((Filters >> TreeAgeShift) & 7);
+                (AreaBulldozerBuildingConditionFilter)((filters >> BuildingConditionShift) & 3);
+            setting.HeightFilter = (AreaBulldozerHeightFilter)((filters >> HeightShift) & 3);
+            setting.TreeAgeFilter = (AreaBulldozerTreeAgeFilter)((filters >> TreeAgeShift) & 7);
 
             for (int index = 0; index < Flags.Length; index++)
             {
-                Flags[index].Write(setting, (Filters & (1 << index)) != 0);
+                Flags[index].Write(setting, (filters & (1 << index)) != 0);
             }
+        }
+
+        private static int GetResetFilters(int filters) => (filters & KeptOnReset) | ResetDetails;
+
+        internal static bool CanReset(Setting setting)
+        {
+            int filters = Capture(setting);
+            return filters != GetResetFilters(filters) || setting.OnlyOverriddenVegetation ||
+                setting.AssetFilterEnabled || setting.VegetationThinning != DefaultThinning;
+        }
+
+        internal static void Reset(Setting setting)
+        {
+            WriteFilters(setting, GetResetFilters(Capture(setting)));
+            setting.OnlyOverriddenVegetation = false;
+            setting.AssetFilterEnabled = false;
+            setting.VegetationThinning = DefaultThinning;
         }
 
         internal static bool IsValidName(string name)

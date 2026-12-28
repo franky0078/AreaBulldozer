@@ -28,6 +28,10 @@ namespace AreaBulldozer.UISystems
             AddUpdateBinding(new GetterValueBinding<string>(group, "activeFilterProfile", GetActiveFilterProfile));
             AddUpdateBinding(new GetterValueBinding<bool>(group, "filterProfileModified", IsFilterProfileModified));
 
+            AddBooleanValueBinding("canResetFilters",
+                () => Mod.Settings is Setting setting && FilterProfile.CanReset(setting));
+            AddBinding(new TriggerBinding(group, "resetFilters", ResetFilters));
+
             AddBinding(new TriggerBinding<string>(group, "loadFilterProfile", LoadFilterProfile));
             AddBinding(new TriggerBinding<string>(group, "createFilterProfile", CreateFilterProfile));
             AddBinding(new TriggerBinding<string>(group, "updateFilterProfile", UpdateFilterProfile));
@@ -100,10 +104,7 @@ namespace AreaBulldozer.UISystems
                 return;
             }
 
-            Setting setting = Mod.Settings;
-            bool previousCarFilter = setting.DeleteCars;
-            AreaBulldozerHeightFilter previousHeightFilter = setting.HeightFilter;
-            ChangeSetting(current =>
+            ReplaceFilters(current =>
             {
                 profile.Apply(current);
                 if (profile.Brush is FilterProfile.BrushSettings brush)
@@ -113,6 +114,25 @@ namespace AreaBulldozer.UISystems
             });
             m_ActiveFilterProfileId = id;
             m_Tool.ClearAssetSelectionUndo();
+        }
+
+        private void ResetFilters()
+        {
+            if (Mod.Settings == null || m_Tool?.IsToolActive != true)
+            {
+                return;
+            }
+
+            ReplaceFilters(FilterProfile.Reset);
+            m_ActiveFilterProfileId = "";
+        }
+
+        private void ReplaceFilters(Action<Setting> change)
+        {
+            Setting setting = Mod.Settings;
+            bool previousCarFilter = setting.DeleteCars;
+            AreaBulldozerHeightFilter previousHeightFilter = setting.HeightFilter;
+            ChangeSetting(change);
             m_Tool.SetAssetPicker(false);
             m_Tool.NotifyAssetFilterChanged();
 

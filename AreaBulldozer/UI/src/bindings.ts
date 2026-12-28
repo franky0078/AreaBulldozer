@@ -63,6 +63,7 @@ export const BindingKeys = {
     setUIScale: "setUIScale",
     setUseCompactToolPanel: "setUseCompactToolPanel",
     setUseFilterProfiles: "setUseFilterProfiles",
+    resetFilters: "resetFilters",
     setShowStatusSelected: "setShowStatusSelected",
     setShowStatusUndo: "setShowStatusUndo",
     setShowStatusHidden: "setShowStatusHidden",
@@ -112,6 +113,7 @@ export const deletionUndoSteps$ = bindValue<number>(mod.id, "deletionUndoSteps",
 export const undoPreviewHidden$ = bindValue<number>(mod.id, "undoPreviewHidden", 0);
 
 // Missing assets indexed in the whole city (missing-asset filter on).
+export const canResetFilters$ = bindValue<boolean>(mod.id, "canResetFilters", false);
 export const missingAssetCount$ = bindValue<number>(mod.id, "missingAssetCount", 0);
 
 // Status line parts that can be switched off in the options window.

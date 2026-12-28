@@ -202,9 +202,7 @@ When reporting a problem, please include:
 
 	<ChangeLog>Latest changes:
 
-- fixed large deletions stopping halfway when the game kept a single object.
-- fixed a possible crash when deleting buildings and roads together in smaller selections.
-- batch sizes now adapt to your frame rate, which helps most in large cities.</ChangeLog>
+- added a "Reset all filters" button to the object filters.</ChangeLog>
 
 	<!--Optional external links for your own mod.-->
 	<ExternalLink Type="github" Url="https://github.com/franky0078/AreaBulldozer" />

@@ -256,6 +256,8 @@ namespace AreaBulldozer.Localization
                 { "AreaBulldozer.UI.ShowStatusHidden", "Pokaż liczbę ukrytych" },
                 { "AreaBulldozer.UI.ShowStatusHiddenTooltip", "Pokazuje, ile zaznaczonych obiektów gra ukryła, np. pod drogami lub budynkami." },
                 { "AreaBulldozer.UI.MissingAssetsFound", "Znaleziono: {count}" },
+                { "AreaBulldozer.UI.ResetFilters", "Zresetuj wszystkie filtry" },
+                { "AreaBulldozer.UI.ResetFiltersTooltip", "Wyłącza wszystkie filtry obiektów i przywraca domyślne szczegóły oraz filtr wysokości. Anarchy, pędzel i zapisane profile pozostają bez zmian. Jak każda zmiana filtra, czyści to historię cofania." },
                 { "AreaBulldozer.UI.DeleteAllMissingAssets", "Usuń wszystkie brakujące aktywa" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsConfirm", "Kliknij ponownie, aby usunąć" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsTooltip", "Usuwa wszystkie brakujące aktywa w mieście ({count}), także ukryte. Kliknij dwa razy w ciągu pięciu sekund. Brakujących aktywów nie można przywrócić cofnięciem." },

@@ -222,6 +222,8 @@ namespace AreaBulldozer.Localization
                 { "AreaBulldozer.UI.ShowStatusHidden", "Mostrar cantidad oculta" },
                 { "AreaBulldozer.UI.ShowStatusHiddenTooltip", "Muestra cuántos objetos seleccionados oculta el juego, por ejemplo bajo carreteras o edificios." },
                 { "AreaBulldozer.UI.MissingAssetsFound", "{count} encontrados" },
+                { "AreaBulldozer.UI.ResetFilters", "Restablecer todos los filtros" },
+                { "AreaBulldozer.UI.ResetFiltersTooltip", "Desactiva todos los filtros de objetos y restablece sus detalles y el filtro de altura. Anarchy, el pincel y los perfiles guardados no cambian. Como cualquier cambio de filtro, borra el historial de deshacer." },
                 { "AreaBulldozer.UI.DeleteAllMissingAssets", "Borrar todos los assets ausentes" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsConfirm", "Haz clic de nuevo para borrar" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsTooltip", "Borra los {count} assets ausentes de la ciudad, incluidos los ocultos. Haz clic dos veces en cinco segundos. Los assets ausentes no se pueden restaurar con deshacer." },

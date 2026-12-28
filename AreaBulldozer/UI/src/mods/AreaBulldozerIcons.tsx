@@ -26,6 +26,7 @@ export type AreaBulldozerIconType =
     | "protectVegetation"
     | "hiddenVegetation"
     | "trash"
+    | "resetFilters"
     | "anarchy"
     | "building"
     | "car"
@@ -205,6 +206,14 @@ export function AreaBulldozerIcon({ type }: { type: AreaBulldozerIconType }) {
             return (
                 <svg {...common}>
                     <path d="M16 4 9 14h4l-6 8h7v6h4v-6h7l-6-8h4L16 4Z" />
+                </svg>
+            );
+
+        case "resetFilters":
+            return (
+                <svg {...common}>
+                    <path d="M4 6h22l-8.5 10v3 M12.5 26v-10L4 6" />
+                    <path d="M19 21l8 8 M27 21l-8 8" />
                 </svg>
             );
 

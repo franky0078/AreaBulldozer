@@ -222,6 +222,8 @@ namespace AreaBulldozer.Localization
                 { "AreaBulldozer.UI.ShowStatusHidden", "Mostra numero nascosti" },
                 { "AreaBulldozer.UI.ShowStatusHiddenTooltip", "Mostra quanti oggetti selezionati sono nascosti dal gioco, ad esempio sotto strade o edifici." },
                 { "AreaBulldozer.UI.MissingAssetsFound", "{count} trovati" },
+                { "AreaBulldozer.UI.ResetFilters", "Reimposta tutti i filtri" },
+                { "AreaBulldozer.UI.ResetFiltersTooltip", "Disattiva tutti i filtri degli oggetti e reimposta i loro dettagli e il filtro altezza. Anarchy, il pennello e i profili salvati restano invariati. Come ogni cambio di filtro, cancella la cronologia degli annullamenti." },
                 { "AreaBulldozer.UI.DeleteAllMissingAssets", "Elimina tutti gli asset mancanti" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsConfirm", "Clicca di nuovo per eliminare" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsTooltip", "Elimina tutti i {count} asset mancanti della città, compresi quelli nascosti. Clicca due volte entro cinque secondi. Gli asset mancanti non possono essere ripristinati con l'annullamento." },

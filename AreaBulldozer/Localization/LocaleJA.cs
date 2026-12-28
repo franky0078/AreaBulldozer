@@ -256,6 +256,8 @@ namespace AreaBulldozer.Localization
                 { "AreaBulldozer.UI.ShowStatusHidden", "非表示数を表示" },
                 { "AreaBulldozer.UI.ShowStatusHiddenTooltip", "道路や建物の下など、ゲームによって非表示にされた選択中のオブジェクト数を表示します。" },
                 { "AreaBulldozer.UI.MissingAssetsFound", "{count} 件見つかりました" },
+                { "AreaBulldozer.UI.ResetFilters", "すべてのフィルターをリセット" },
+                { "AreaBulldozer.UI.ResetFiltersTooltip", "すべてのオブジェクトフィルターをオフにし、詳細設定と高さフィルターを初期値に戻します。Anarchy、ブラシ、保存済みプロファイルは変更されません。他のフィルター変更と同様に、元に戻す履歴は消去されます。" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssets", "欠損資産をすべて削除" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsConfirm", "もう一度クリックすると削除" },
                 { "AreaBulldozer.UI.DeleteAllMissingAssetsTooltip", "市内の欠損資産 {count} 件を、非表示のものも含めてすべて削除します。5 秒以内に 2 回クリックしてください。欠損資産は元に戻すで復元できません。" },

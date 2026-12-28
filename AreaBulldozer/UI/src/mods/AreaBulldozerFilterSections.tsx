@@ -8,6 +8,7 @@ import { AreaBulldozerFilterProfiles } from "./AreaBulldozerFilterProfiles";
 import {
     clamp,
     CompactToolSection,
+    iconButtonSize,
     IconToolButton,
     SectionText,
     Stepper,
@@ -17,6 +18,7 @@ import {
 import {
     BindingKeys,
     buildingConditionFilter$,
+    canResetFilters$,
     deleteActivityLocations$,
     deleteBrandingObjects$,
     deleteBuildings$,
@@ -57,6 +59,7 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
     const { scale, compact } = React.useContext(ToolPanelContext);
     const assetSelectionRow = useAssetSelectionRow();
     const profilesEnabled = useSafeValue("useFilterProfiles$", useFilterProfiles$, true);
+    const canResetFilters = useSafeValue("canResetFilters$", canResetFilters$, false) || assetSelectionRow.visible;
     const heightFilter = useSafeValue("heightFilter$", heightFilter$, 0);
     const undergroundView = useSafeValue("undergroundView$", undergroundView$, false);
     const treeAgeFilter = useSafeValue("treeAgeFilter$", treeAgeFilter$, 0);
@@ -126,6 +129,13 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
     const toggle = (key: string, current: boolean) =>
         trigger(mod.id, key, !current);
 
+    const resetFilters = () => {
+        if (assetSelectionRow.visible) {
+            assetSelectionRow.toggle();
+        }
+        trigger(mod.id, BindingKeys.resetFilters);
+    };
+
     return (
         <>
             <CompactToolSection title={text("HeightFilter", "Height filter")}>
@@ -158,6 +168,7 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
             </CompactToolSection>}
 
             <CompactToolSection title={text("MainFilters", "Object filters")}>
+                <div className={styles.filterRows}>
                 <div className={styles.filterButtons}>
                     <IconToolButton
                         icon="missingAsset"
@@ -248,6 +259,18 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
                         }
                     />
 
+                </div>
+                <div className={`${styles.filterButtons} ${styles.filterButtonsNext}`}>
+                    <IconToolButton
+                        icon="resetFilters"
+                        disabled={!canResetFilters}
+                        faded
+                        tooltipTitle={text("ResetFilters", "Reset all filters")}
+                        tooltipText={text("ResetFiltersTooltip", "Turns off all object filters and resets their details and the height filter. Anarchy, brush and saved profiles stay unchanged. Like any filter change, this clears the undo history.")}
+                        onSelect={resetFilters}
+                    />
+                    <div className={styles.filterGap} style={{ width: `${iconButtonSize(compact, scale)}rem` }} />
+
                     <IconToolButton icon="assetList" selected={assetSelectionRow.visible}
                         tooltipTitle={text("AssetSelection", "Asset selection")}
                         tooltipText={text("AssetSelectionToggle", "Show or hide asset selection. Hiding it disables the eyedropper and asset filter; the list is kept for this session.")}
@@ -314,6 +337,7 @@ export function AreaBulldozerFilterSections({ text }: { text: SectionText }) {
                             )
                         }
                     />
+                </div>
                 </div>
             </CompactToolSection>
 
